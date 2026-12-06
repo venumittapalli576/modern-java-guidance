@@ -102,7 +102,7 @@ Newer material gets these wrong, so they turn up in code that otherwise looks up
 - **String templates (`STR."..."`) do not exist.** They were a preview in Java 21 and 22 and were withdrawn in 23.
 - **Do not rewrite `synchronized` to `ReentrantLock` "to avoid pinning virtual threads".** That was true on Java 21 to 23. Java 24 fixed it (JEP 491).
 - **Primitive type patterns and lazy constants are previews** through Java 27. Scoped values are final from Java 25. Unnamed variables (`_`) are final from Java 22.
-- **A model id you remember is probably retired.** OpenAI shut down `gpt-4`, `gpt-4-turbo` and `gpt-3.5-turbo` on 2026-10-23. Claude 3.x, Claude 4.0 and 4.1, and Gemini 1.x and 2.0 ids are gone as well. The code compiles and every real request fails. Never write a model id from memory: look it up, or leave it in configuration and ask. See `guides/llm/retired-model-ids.md`.
+- **A model id you remember is probably retired.** OpenAI shut down `gpt-4`, `gpt-4-turbo` and `gpt-3.5-turbo` on 2026-10-23. Claude 3.x, Claude 4.0, 4.1 and Sonnet 4.5, and Gemini 1.x and 2.0 ids are gone as well. The code compiles and every real request fails. Never write a model id from memory: look it up, or leave it in configuration and ask. See `guides/llm/retired-model-ids.md`.
 - **Spring AI 1 is for Spring Boot 3, Spring AI 2 is for Spring Boot 4.** Most Spring AI samples predate 1.0 and use starter names, `FunctionCallback` and option keys that no release has.
 - **In Spring AI 2, `ChatModel.call` does not run tools.** The tool loop lives in `ChatClient`. A direct `ChatModel` call returns the raw tool-call request.
 - **Spring Boot 4 still runs on Java 17.** Do not raise a project's Java level as a side effect of a Boot upgrade.

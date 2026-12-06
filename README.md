@@ -211,7 +211,7 @@ Guidance for agents is easy to write and easy to get wrong, so this project chec
 - **The After code builds.** [`examples/modern-jdk`](examples/modern-jdk) compiles with `-Xlint:deprecation,removal -Werror`, [`examples/modern-shop`](examples/modern-shop) is a Spring Boot 4 application that CI builds and tests on JDK 25, and [`examples/modern-assistant`](examples/modern-assistant) is built the same way against Spring AI 2.0.1.
 - **The JVM flag guides were run, not remembered.** All 36 options listed as stopping the JVM were passed to JDK 21 and observed to end in `Could not create the Java Virtual Machine`.
 - **Every guide cites a primary source**: a JEP, the Spring or Hibernate migration guide, or the project's own release notes.
-- **Model retirements were read from each provider's own deprecations page** on 16 November 2026. The guide lists every id with its shutdown date.
+- **Model retirements were read from each provider's own deprecations page** on 6 December 2026. The guide lists every id with its shutdown date.
 - **It was tried on real code** on 11 November 2026:
 
 | Project | Files scanned | Result |

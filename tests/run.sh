@@ -181,7 +181,7 @@ import org.springframework.ai.model.function.FunctionCallback;
 
 public class Assistant {
     String retired = "gpt-4";
-    String current = "gpt-4o and gpt-4.1 and gpt-5-mini and claude-sonnet-4-5 are not retired ids";
+    String current = "gpt-4o and gpt-4.1 and claude-sonnet-5-5 and claude-opus-4-6 are not retired ids";
     String bedrock = "anthropic.claude-3-sonnet-20240229-v1:0";
     String gateway = "openai/gpt-4";
     String azure = client.deploymentName("gpt-4");
@@ -199,7 +199,7 @@ spring:
           model: gpt-3.5-turbo
     anthropic:
       chat:
-        model: claude-sonnet-4-5
+        model: claude-sonnet-5-5
 YAML
 }
 P="$WORK/ai2"; ai_project "$P" 4.1.2
