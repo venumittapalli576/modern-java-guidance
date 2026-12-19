@@ -189,7 +189,7 @@ Carbon date: 2014. The oldest pattern here (base64-and-hex) has had a standard r
       scan . --changed "origin/${{ github.base_ref }}" --format github --fail-on deprecated
 ```
 
-**In GitHub code scanning.** With `--format sarif`, findings become code scanning alerts in the repository's Security tab and on pull requests. File paths in the SARIF file are relative to the root of the git repository, as code scanning expects, so the scan can run from any directory in it:
+**In GitHub code scanning.** With `--format sarif`, findings become code scanning alerts in the repository's Security tab and on pull requests. File paths in the SARIF file are relative to the root of the git repository being scanned, as code scanning expects:
 
 ```yaml
 permissions:

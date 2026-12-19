@@ -1098,7 +1098,7 @@ public final class LegacyScan {
         switch (format) {
             case "json": reportJson(findings, scanned); break;
             case "github": reportGithub(findings); break;
-            case "sarif": reportSarif(findings); break;
+            case "sarif": reportSarif(findings, Path.of(roots.get(0))); break;
             default: reportText(findings, scanned, projects);
         }
         if (neverFail) return 0;
@@ -1325,12 +1325,14 @@ public final class LegacyScan {
 
     /**
      * SARIF 2.1.0, for GitHub code scanning and other viewers. One rule per guide that has a finding,
-     * one result per finding. Paths are relative to %SRCROOT%: the root of the git repository around the
-     * working directory, which is what code scanning expects, or the working directory outside git.
+     * one result per finding. Paths are relative to %SRCROOT%: the root of the git repository that holds the
+     * first scanned path, which is what code scanning expects, or the working directory outside git.
+     * %SRCROOT% is given no absolute value, so the log does not carry the local directory layout.
      */
-    void reportSarif(List<Finding> findings) {
+    void reportSarif(List<Finding> findings, Path scanRoot) {
         Path cwd = Path.of("").toAbsolutePath().normalize();
-        String top = git(cwd, "rev-parse", "--show-toplevel");
+        Path start = Files.isDirectory(scanRoot) ? scanRoot : scanRoot.toAbsolutePath().getParent();
+        String top = start == null ? null : git(start, "rev-parse", "--show-toplevel");
         Path base = realPath(top == null || top.isBlank() ? cwd : Path.of(top.strip()));
         Map<String, Integer> ruleIndex = new LinkedHashMap<>();
         List<Guide> rules = new ArrayList<>();
@@ -1350,8 +1352,11 @@ public final class LegacyScan {
             if (g.source().startsWith("https://") || g.source().startsWith("http://")) sb.append(", \"helpUri\": ").append(json(g.source()));
             String guide = HOME_PAGE + "/blob/main/skills/modern-java-guidance/guides/" + g.category() + "/" + g.id() + ".md";
             String help = g.note() + " Read the guide: " + guide + " or run: java LegacyScan.java explain " + g.id();
-            String helpMarkdown = markdownText(g.note()) + "\n\n[Read the guide](" + guide + "), or run `java LegacyScan.java explain "
-                    + g.id() + "`." + (g.source().startsWith("http") ? " Source: <" + g.source() + ">" : "");
+            // Link to this project's copy only for guides that come from it, not for a team's own --guides directory.
+            boolean bundled = unix(g.file().toAbsolutePath().normalize()).endsWith("/skills/modern-java-guidance/guides/" + g.category() + "/" + g.id() + ".md");
+            if (!bundled) help = g.note() + " Read the guide: java LegacyScan.java explain " + g.id();
+            String helpMarkdown = markdownText(g.note()) + "\n\n" + (bundled ? "[Read the guide](" + guide + "), or run" : "Read the guide:")
+                    + " `java LegacyScan.java explain " + g.id() + "`." + (g.source().startsWith("http") ? " Source: <" + g.source() + ">" : "");
             sb.append(", \"help\": {\"text\": ").append(json(help)).append(", \"markdown\": ").append(json(helpMarkdown)).append('}')
                     .append(", \"defaultConfiguration\": {\"level\": ").append(json(sarifLevel(g.worst()))).append('}')
                     .append(", \"properties\": {\"tags\": [").append(json(g.category())).append(", \"modern-java\"]")
@@ -1359,7 +1364,7 @@ public final class LegacyScan {
         }
         sb.append(rules.isEmpty() ? "]}},\n" : "\n    ]}},\n");
         String root = directoryUri(base);
-        sb.append("    \"originalUriBaseIds\": {\"%SRCROOT%\": {\"uri\": ").append(json(root)).append("}},\n");
+        sb.append("    \"originalUriBaseIds\": {\"%SRCROOT%\": {\"description\": {\"text\": \"The root of the scanned git repository, or the working directory outside git\"}}},\n");
         sb.append("    \"columnKind\": \"utf16CodeUnits\",\n    \"results\": [");
         for (int i = 0; i < findings.size(); i++) {
             Finding f = findings.get(i);
