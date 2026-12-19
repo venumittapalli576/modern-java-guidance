@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `--format sarif`: SARIF 2.1.0 output for GitHub code scanning and other SARIF viewers. One rule per guide that has a finding, with its note and source; `removed` is an error, `deprecated` and `hazard` warnings, `superseded` notes, the same as `--format github`. File paths are relative to the directory the scan runs in. The README shows a workflow that uploads the result with `github/codeql-action/upload-sarif`.
+- `--format sarif`: SARIF 2.1.0 output for GitHub code scanning and other SARIF viewers. One rule per guide that has a finding, with its note, its source and a link to the guide; `removed` is an error, `deprecated` and `hazard` warnings, `superseded` notes, the same as `--format github`. File paths are relative to the root of the git repository around the working directory (the working directory itself outside git), and symbolic links are resolved. The README shows a workflow that uploads the result with `github/codeql-action/upload-sarif`.
 
 ## 0.2.1
 

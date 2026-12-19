@@ -1325,11 +1325,13 @@ public final class LegacyScan {
 
     /**
      * SARIF 2.1.0, for GitHub code scanning and other viewers. One rule per guide that has a finding,
-     * one result per finding. Paths under the working directory are relative to %SRCROOT%, so run the
-     * scan from the repository root when the file is uploaded to GitHub.
+     * one result per finding. Paths are relative to %SRCROOT%: the root of the git repository around the
+     * working directory, which is what code scanning expects, or the working directory outside git.
      */
     void reportSarif(List<Finding> findings) {
         Path cwd = Path.of("").toAbsolutePath().normalize();
+        String top = git(cwd, "rev-parse", "--show-toplevel");
+        Path base = realPath(top == null || top.isBlank() ? cwd : Path.of(top.strip()));
         Map<String, Integer> ruleIndex = new LinkedHashMap<>();
         List<Guide> rules = new ArrayList<>();
         for (Finding f : findings) {
@@ -1346,20 +1348,24 @@ public final class LegacyScan {
                     .append(", \"shortDescription\": {\"text\": ").append(json(g.title())).append('}')
                     .append(", \"fullDescription\": {\"text\": ").append(json(g.note())).append('}');
             if (g.source().startsWith("https://") || g.source().startsWith("http://")) sb.append(", \"helpUri\": ").append(json(g.source()));
-            String help = g.note() + " Read the guide: java LegacyScan.java explain " + g.id();
-            sb.append(", \"help\": {\"text\": ").append(json(help)).append('}')
+            String guide = HOME_PAGE + "/blob/main/skills/modern-java-guidance/guides/" + g.category() + "/" + g.id() + ".md";
+            String help = g.note() + " Read the guide: " + guide + " or run: java LegacyScan.java explain " + g.id();
+            String helpMarkdown = markdownText(g.note()) + "\n\n[Read the guide](" + guide + "), or run `java LegacyScan.java explain "
+                    + g.id() + "`." + (g.source().startsWith("http") ? " Source: <" + g.source() + ">" : "");
+            sb.append(", \"help\": {\"text\": ").append(json(help)).append(", \"markdown\": ").append(json(helpMarkdown)).append('}')
                     .append(", \"defaultConfiguration\": {\"level\": ").append(json(sarifLevel(g.worst()))).append('}')
                     .append(", \"properties\": {\"tags\": [").append(json(g.category())).append(", \"modern-java\"]")
                     .append(", \"modernSince\": ").append(g.modernSince()).append("}}");
         }
         sb.append(rules.isEmpty() ? "]}},\n" : "\n    ]}},\n");
-        String root = directoryUri(cwd);
+        String root = directoryUri(base);
         sb.append("    \"originalUriBaseIds\": {\"%SRCROOT%\": {\"uri\": ").append(json(root)).append("}},\n");
         sb.append("    \"columnKind\": \"utf16CodeUnits\",\n    \"results\": [");
         for (int i = 0; i < findings.size(); i++) {
             Finding f = findings.get(i);
             // Path.toUri percent-encodes from the file system's own bytes, so both forms are valid URIs.
-            String uri = f.file().toAbsolutePath().normalize().toUri().toString();
+            // Real paths, because code scanning cannot show a result at a symbolic link.
+            String uri = realPath(f.file()).toUri().toString();
             String location = uri.startsWith(root)
                     ? "{\"uri\": " + json(uri.substring(root.length())) + ", \"uriBaseId\": \"%SRCROOT%\"}"
                     : "{\"uri\": " + json(uri) + "}";
@@ -1376,6 +1382,28 @@ public final class LegacyScan {
         }
         sb.append(findings.isEmpty() ? "]\n  }]\n}" : "\n    ]\n  }]\n}");
         System.out.println(sb);
+    }
+
+    static Path realPath(Path p) {
+        try {
+            return p.toRealPath();
+        } catch (IOException e) {
+            return p.toAbsolutePath().normalize();
+        }
+    }
+
+    /**
+     * Backslash-escapes the characters that Markdown would read as formatting inside one line of prose.
+     * Notes are a single line that starts with a word, so block syntax such as # or - cannot begin.
+     */
+    static String markdownText(String s) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if ("\\`*_[]<>~&".indexOf(c) >= 0) sb.append('\\');
+            sb.append(c);
+        }
+        return sb.toString();
     }
 
     /** A file URI for a directory, with the trailing slash SARIF requires of a base URI. */
