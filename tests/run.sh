@@ -268,6 +268,29 @@ if command -v python3 >/dev/null 2>&1; then
     if printf '%s' "$JSON" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["findings"] and all(k in d["findings"][0] for k in ("file","line","status","guide","title","note","source"))' 2>/dev/null; then ok "json output parses and has the documented fields"; else fail "json output parses and has the documented fields" "$JSON"; fi
 fi
 
+SARIF=$(cd "$P" && java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan . --format sarif 2>/dev/null); got=$?
+if [ "$got" = 1 ]; then ok "sarif format keeps the exit code"; else fail "sarif format keeps the exit code (exit $got, wanted 1)"; fi
+if command -v python3 >/dev/null 2>&1; then
+    if printf '%s' "$SARIF" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["version"] == "2.1.0" and len(d["runs"]) == 1
+run = d["runs"][0]
+rules = run["tool"]["driver"]["rules"]
+assert run["results"] and len({r["id"] for r in rules}) == len(rules)
+for r in run["results"]:
+    assert rules[r["ruleIndex"]]["id"] == r["ruleId"]
+    assert r["level"] in ("error", "warning", "note") and r["message"]["text"]
+    loc = r["locations"][0]["physicalLocation"]
+    assert loc["artifactLocation"]["uriBaseId"] == "%SRCROOT%" and not loc["artifactLocation"]["uri"].startswith("/")
+    assert loc["region"]["startLine"] >= 1
+assert any(r["ruleId"] == "jakarta-ee-namespace" and r["level"] == "error" for r in run["results"])
+assert run["originalUriBaseIds"]["%SRCROOT%"]["uri"].endswith("/")
+' 2>/dev/null; then ok "sarif output is SARIF 2.1.0 with relative locations and matching rules"; else fail "sarif output is SARIF 2.1.0 with relative locations and matching rules" "$SARIF"; fi
+fi
+P="$WORK/clean-sarif"; mkdir -p "$P"; printf 'class Clean {}\n' > "$P/Clean.java"
+expect "sarif with no findings is still a complete log" 0 '"results": \[\]' scan scan "$P" --format sarif
+
 # ---------------------------------------------------------------- git: only changed lines
 P="$WORK/repo"; boot_pom "$P" 4.0.1 25; mkdir -p "$P/src/main/java/demo"
 cat > "$P/src/main/java/demo/Old.java" <<'JAVA'

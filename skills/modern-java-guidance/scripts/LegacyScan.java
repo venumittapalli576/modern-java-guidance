@@ -280,7 +280,7 @@ public final class LegacyScan {
               --fail-on <status>   Exit 1 when a finding at or above this status exists (default: removed; 'never' to disable)
               --only <ids>         Comma-separated guide ids to run
               --disable <ids>      Comma-separated guide ids to skip
-              --format <f>         text (default), json or github
+              --format <f>         text (default), json, github or sarif
               --verbose            List every superseded finding instead of summarizing a long tail by guide
               --guides <dir>       Location of the guides directory
 
@@ -306,7 +306,7 @@ public final class LegacyScan {
                     break;
                 case "--format":
                     format = value(args, ++i, a);
-                    if (!Set.of("text", "json", "github").contains(format)) throw new UsageException("unknown format '" + format + "'");
+                    if (!Set.of("text", "json", "github", "sarif").contains(format)) throw new UsageException("unknown format '" + format + "'");
                     break;
                 case "--min": minStatus = status(value(args, ++i, a)); break;
                 case "--fail-on":
@@ -1098,6 +1098,7 @@ public final class LegacyScan {
         switch (format) {
             case "json": reportJson(findings, scanned); break;
             case "github": reportGithub(findings); break;
+            case "sarif": reportSarif(findings); break;
             default: reportText(findings, scanned, projects);
         }
         if (neverFail) return 0;
@@ -1312,6 +1313,75 @@ public final class LegacyScan {
                     f.guide().id(), f.status().label(), message);
         }
         System.out.println(findings.size() + " legacy pattern" + (findings.size() == 1 ? "" : "s") + " found.");
+    }
+
+    static final String SARIF_SCHEMA = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json";
+    static final String HOME_PAGE = "https://github.com/venumittapalli576/modern-java-guidance";
+
+    /** The same levels as the github format: removed is an error, superseded a note, the rest warnings. */
+    static String sarifLevel(Status s) {
+        return s == Status.REMOVED ? "error" : s == Status.SUPERSEDED ? "note" : "warning";
+    }
+
+    /**
+     * SARIF 2.1.0, for GitHub code scanning and other viewers. One rule per guide that has a finding,
+     * one result per finding. Paths under the working directory are relative to %SRCROOT%, so run the
+     * scan from the repository root when the file is uploaded to GitHub.
+     */
+    void reportSarif(List<Finding> findings) {
+        Path cwd = Path.of("").toAbsolutePath().normalize();
+        Map<String, Integer> ruleIndex = new LinkedHashMap<>();
+        List<Guide> rules = new ArrayList<>();
+        for (Finding f : findings) {
+            if (ruleIndex.putIfAbsent(f.guide().id(), rules.size()) == null) rules.add(f.guide());
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\n  \"$schema\": ").append(json(SARIF_SCHEMA)).append(",\n  \"version\": \"2.1.0\",\n  \"runs\": [{\n");
+        sb.append("    \"tool\": {\"driver\": {\"name\": \"legacy-scan\", \"version\": ").append(json(VERSION))
+                .append(", \"informationUri\": ").append(json(HOME_PAGE)).append(", \"rules\": [");
+        for (int i = 0; i < rules.size(); i++) {
+            Guide g = rules.get(i);
+            sb.append(i == 0 ? "\n" : ",\n").append("      {\"id\": ").append(json(g.id()))
+                    .append(", \"name\": ").append(json(g.id()))
+                    .append(", \"shortDescription\": {\"text\": ").append(json(g.title())).append('}')
+                    .append(", \"fullDescription\": {\"text\": ").append(json(g.note())).append('}');
+            if (g.source().startsWith("https://") || g.source().startsWith("http://")) sb.append(", \"helpUri\": ").append(json(g.source()));
+            String help = g.note() + " Read the guide: java LegacyScan.java explain " + g.id();
+            sb.append(", \"help\": {\"text\": ").append(json(help)).append('}')
+                    .append(", \"defaultConfiguration\": {\"level\": ").append(json(sarifLevel(g.worst()))).append('}')
+                    .append(", \"properties\": {\"tags\": [").append(json(g.category())).append(", \"modern-java\"]")
+                    .append(", \"modernSince\": ").append(g.modernSince()).append("}}");
+        }
+        sb.append(rules.isEmpty() ? "]}},\n" : "\n    ]}},\n");
+        String root = directoryUri(cwd);
+        sb.append("    \"originalUriBaseIds\": {\"%SRCROOT%\": {\"uri\": ").append(json(root)).append("}},\n");
+        sb.append("    \"columnKind\": \"utf16CodeUnits\",\n    \"results\": [");
+        for (int i = 0; i < findings.size(); i++) {
+            Finding f = findings.get(i);
+            // Path.toUri percent-encodes from the file system's own bytes, so both forms are valid URIs.
+            String uri = f.file().toAbsolutePath().normalize().toUri().toString();
+            String location = uri.startsWith(root)
+                    ? "{\"uri\": " + json(uri.substring(root.length())) + ", \"uriBaseId\": \"%SRCROOT%\"}"
+                    : "{\"uri\": " + json(uri) + "}";
+            String message = f.guide().title() + ". " + f.guide().note()
+                    + (f.more() > 0 ? " (+" + f.more() + " more in this file)" : "");
+            sb.append(i == 0 ? "\n" : ",\n").append("      {\"ruleId\": ").append(json(f.guide().id()))
+                    .append(", \"ruleIndex\": ").append(ruleIndex.get(f.guide().id()))
+                    .append(", \"level\": ").append(json(sarifLevel(f.status())))
+                    .append(", \"message\": {\"text\": ").append(json(message)).append('}')
+                    .append(", \"locations\": [{\"physicalLocation\": {\"artifactLocation\": ").append(location)
+                    .append(", \"region\": {\"startLine\": ").append(f.line()).append("}}}]")
+                    .append(", \"properties\": {\"status\": ").append(json(f.status().label()))
+                    .append(", \"moreInFile\": ").append(f.more()).append("}}");
+        }
+        sb.append(findings.isEmpty() ? "]\n  }]\n}" : "\n    ]\n  }]\n}");
+        System.out.println(sb);
+    }
+
+    /** A file URI for a directory, with the trailing slash SARIF requires of a base URI. */
+    static String directoryUri(Path dir) {
+        String uri = dir.toUri().toString();
+        return uri.endsWith("/") ? uri : uri + "/";
     }
 
     static String json(String s) {
