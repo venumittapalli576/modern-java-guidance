@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+Scanner fixes:
+
+- `--changed` with a ref git does not know is now an error (exit 64). It used to compare against the index instead and could pass CI with nothing checked.
+- `--changed` no longer depends on the user's git configuration: file names with non-ASCII characters are found, and `diff.mnemonicPrefix` or `diff.noprefix` no longer hide every change. In a repository with no commits yet, staged files count as new.
+- A directory given through a symbolic link is scanned. It used to look empty, and `--changed` matched nothing through a link (macOS puts temporary directories behind one).
+- A file that is not valid UTF-8 is scanned, with the invalid bytes replaced, instead of being skipped without a word.
+- A jenv `.java-version` such as `openjdk64-17.0.2` is read as Java 17, not 64.
+- Comments in Gradle builds are ignored, so a commented-out `jvmToolchain(8)` no longer wins over the real setting.
+- `--format github` escapes `,` and `:` in file names, which used to cut the annotation short.
+- `--version` reports 0.2.0, the released version, instead of 0.1.0.
+
 ## 0.2.1
 
 - `retired-model-ids`: adds `claude-sonnet-4-5` and `claude-sonnet-4-5-20250929`, retired by Anthropic on 2026-11-30. The guide now lists the next scheduled shutdowns (OpenAI GPT-5 and o3 on 2026-12-11, GPT-4o and GPT-4.1 on 2027-01-14, Claude Opus 4.5 on 2027-01-22). Dates re-checked on 2026-12-06.
