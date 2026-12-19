@@ -1388,6 +1388,16 @@ public final class LegacyScan {
         System.out.println(sb);
     }
 
+    /** Escapes a workflow command's message, as GitHub's runner reads it. */
+    static String annotationData(String s) {
+        return s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A");
+    }
+
+    /** Escapes a workflow command property value: ',' and ':' would otherwise end it. */
+    static String annotationProperty(String s) {
+        return annotationData(s).replace(":", "%3A").replace(",", "%2C");
+    }
+
     void reportGithub(List<Finding> findings) {
         Path cwd = Path.of("").toAbsolutePath();
         for (Finding f : findings) {
@@ -1397,16 +1407,6 @@ public final class LegacyScan {
                     annotationProperty(f.guide().id() + " (" + f.status().label() + ")"), message);
         }
         System.out.println(findings.size() + " legacy pattern" + (findings.size() == 1 ? "" : "s") + " found.");
-    }
-
-    /** Escapes a workflow command's message, as GitHub's runner reads it. */
-    static String annotationData(String s) {
-        return s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A");
-    }
-
-    /** Escapes a workflow command property value: ',' and ':' would otherwise end it. */
-    static String annotationProperty(String s) {
-        return annotationData(s).replace(":", "%3A").replace(",", "%2C");
     }
 
     static String json(String s) {
