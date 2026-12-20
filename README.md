@@ -236,6 +236,8 @@ A guide is one Markdown file with a Before and an After. If you have watched an 
 
 ## Credits
 
+This project is built with AI coding agents (Claude Code), directed and reviewed by the maintainer, and the commit history shows it. That is also why it checks itself: the self-test, the compiled examples, the real-codebase trials and a primary source for every guide are there so that nothing here has to be taken on trust.
+
 The idea of version-aware guidance plus a legacy scan comes from [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance), which does this for the web platform. This is the same idea for Java and Spring. It is an independent project and is not affiliated with Google, Oracle, Broadcom or the Spring team.
 
 ## License
