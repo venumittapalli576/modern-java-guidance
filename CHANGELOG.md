@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `--format sarif`: SARIF 2.1.0 output for GitHub code scanning and other SARIF viewers. One rule per guide that has a finding, with its note, its source and a link to the guide; `removed` is an error, `deprecated` and `hazard` warnings, `superseded` notes, the same as `--format github`. File paths are relative to the root of the git repository that holds the first scanned path (the working directory outside git), symbolic links are resolved, and the log does not record the local directory. Guide links appear only for guides from this project, not for a `--guides` directory of your own. The README shows a workflow that uploads the result with `github/codeql-action/upload-sarif`.
+
 ## 0.2.1
 
 - `retired-model-ids`: adds `claude-sonnet-4-5` and `claude-sonnet-4-5-20250929`, retired by Anthropic on 2026-11-30. The guide now lists the next scheduled shutdowns (OpenAI GPT-5 and o3 on 2026-12-11, GPT-4o and GPT-4.1 on 2027-01-14, Claude Opus 4.5 on 2027-01-22). Dates re-checked on 2026-12-06.
