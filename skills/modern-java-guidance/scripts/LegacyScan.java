@@ -48,7 +48,7 @@ import java.util.stream.Stream;
 
 public final class LegacyScan {
 
-    static final String VERSION = "0.1.0";
+    static final String VERSION = "0.2.0";   // keep in step with .claude-plugin/plugin.json
     static final String IGNORE = "modern-java:ignore";
     static final String IGNORE_FILE = "modern-java:ignore-file";
 
@@ -628,7 +628,8 @@ public final class LegacyScan {
                 boolean isBuild = name.equals("pom.xml") || name.startsWith("build.gradle");
                 if (isBuild) {
                     buildSeen = true;
-                    if (text.contains("spring-boot") || text.contains("org.springframework.boot")) bootMentioned = true;
+                    String live = stripComments(name, text);
+                    if (live.contains("spring-boot") || live.contains("org.springframework.boot")) bootMentioned = true;
                 }
                 Version j = java == null ? detectJava(name, text) : null;
                 Version b = boot == null && !noBoot ? detectBoot(name, text) : null;
@@ -651,14 +652,22 @@ public final class LegacyScan {
 
     static String readQuietly(Path file) {
         try {
-            return Files.readString(file);
+            return readText(file);
         } catch (IOException | RuntimeException e) {
             return "";
         }
     }
 
+    /**
+     * Reads a file as UTF-8, replacing bytes that are not valid UTF-8 instead of failing, so a legacy
+     * Latin-1 or Cp1252 source is still scanned. The patterns are ASCII, so nothing is lost.
+     */
+    static String readText(Path file) throws IOException {
+        return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+    }
+
     static Version detectJava(String fileName, String text) {
-        String t = stripXmlComments(text);
+        String t = stripComments(fileName, text);
         List<String> patterns;
         if (fileName.equals("pom.xml")) {
             patterns = List.of("<java\\.version>\\s*([\\d.]+)\\s*<", "<maven\\.compiler\\.release>\\s*(\\d+)\\s*<",
@@ -673,7 +682,8 @@ public final class LegacyScan {
         } else if (fileName.equals("gradle.properties")) {
             patterns = List.of("(?m)^\\s*(?:javaVersion|java\\.version|jdkVersion)\\s*=\\s*([\\d.]+)");
         } else if (fileName.equals(".java-version")) {
-            patterns = List.of("^\\D*([\\d.]+)");
+            // "17.0.2", "temurin-21.0.1", or a jenv name such as "openjdk64-17.0.2": the version follows the last '-'
+            patterns = List.of("^\\s*(?:\\S*-)?(\\d[\\d.]*)");
         } else if (fileName.equals(".sdkmanrc")) {
             patterns = List.of("(?m)^\\s*java\\s*=\\s*([\\d.]+)");
         } else if (fileName.equals(".tool-versions")) {
@@ -689,7 +699,7 @@ public final class LegacyScan {
     }
 
     static Version detectBoot(String fileName, String text) {
-        String t = stripXmlComments(text);
+        String t = stripComments(fileName, text);
         List<String> patterns;
         if (fileName.equals("pom.xml")) {
             patterns = List.of(
@@ -823,6 +833,19 @@ public final class LegacyScan {
         code.append(c);
         strings.append(s);
         comments.append(k);
+    }
+
+    /** Comments in a build file are not configuration: a commented-out jvmToolchain(8) must not win. */
+    static String stripComments(String fileName, String s) {
+        if (fileName.startsWith("build.gradle")) {
+            // Block comments, then line comments that start a line or follow whitespace (so "https://" stays).
+            return s.replaceAll("/\\*[\\s\\S]*?\\*/", " ").replaceAll("(?m)(^|\\s)//.*$", "$1");
+        }
+        if (fileName.endsWith(".toml") || fileName.equals("gradle.properties") || fileName.equals(".sdkmanrc")
+                || fileName.equals(".tool-versions")) {
+            return s.replaceAll("(?m)^\\s*[#!].*$", "");
+        }
+        return stripXmlComments(s);
     }
 
     static String stripXmlComments(String s) {
@@ -1040,10 +1063,12 @@ public final class LegacyScan {
                 files.add(p);
                 continue;
             }
-            Files.walkFileTree(p, new SimpleFileVisitor<>() {
+            // walkFileTree does not follow a symbolic link even at its start, so a linked directory looked empty.
+            Path start = Files.isSymbolicLink(p) ? p.toRealPath() : p;
+            Files.walkFileTree(start, new SimpleFileVisitor<>() {
                 @Override public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
                     String name = dir.getFileName() == null ? "" : dir.getFileName().toString();
-                    return !dir.equals(p) && SKIPPED_DIRS.contains(name) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+                    return !dir.equals(start) && SKIPPED_DIRS.contains(name) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
                 }
 
                 @Override public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
@@ -1075,16 +1100,17 @@ public final class LegacyScan {
         List<Scanned> results = files.parallelStream().map(file -> {
             BitSet lines = null;
             if (changedLines != null) {
-                Path key = file.toAbsolutePath().normalize();
+                Path key = changedKey(file);
                 if (!changedLines.containsKey(key)) return null;
                 lines = changedLines.get(key);   // a null value means the whole file is new
             }
             String text;
             try {
-                text = Files.readString(file);
+                text = readText(file);
             } catch (IOException | RuntimeException e) {
-                return null;   // binary or unreadable
+                return null;   // unreadable
             }
+            if (text.indexOf('\0') >= 0) return null;   // binary
             Facts facts = factsFor(file);
             return new Scanned(file, facts, scanText(file, text, facts, guides, lines));
         }).filter(r -> r != null).toList();
@@ -1112,50 +1138,109 @@ public final class LegacyScan {
 
     // ------------------------------------------------------------------ git
 
-    /** Added or modified lines per file since {@code ref}; a null value marks an untracked (wholly new) file. */
+    /**
+     * Added or modified lines per file since {@code ref}; a null value marks an untracked (wholly new) file.
+     * Keys are real paths (see {@link #changedKey}). Returns null outside a git repository and throws a
+     * usage error for a ref git does not know, rather than quietly comparing against something else.
+     */
     static Map<Path, BitSet> gitChangedLines(Path anyPathInRepo, String ref) {
         Path start = Files.isDirectory(anyPathInRepo) ? anyPathInRepo : anyPathInRepo.toAbsolutePath().getParent();
         String top = git(start, "rev-parse", "--show-toplevel");
         if (top == null || top.isBlank()) return null;
         Path root = Path.of(top.strip());
+        String base = ref;
+        if (git(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}") == null) {
+            boolean noCommits = ref.equals("HEAD") && git(root, "rev-parse", "--verify", "--quiet", "HEAD") == null;
+            if (!noCommits) throw new UsageException("--changed: git does not know the ref '" + ref + "'");
+            String empty = git(root, "hash-object", "-t", "tree", "--stdin");   // no commits yet: everything is new
+            if (empty == null || empty.isBlank()) return null;
+            base = empty.strip();
+        }
         Map<Path, BitSet> changed = new HashMap<>();
-        String diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", ref, "--");
-        if (diff == null) diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--");   // no commits yet
-        if (diff != null) {
-            BitSet current = null;
-            Pattern hunk = Pattern.compile("^@@ -\\d+(?:,\\d+)? \\+(\\d+)(?:,(\\d+))? @@");
-            for (String line : diff.split("\n")) {
-                if (line.startsWith("+++ ")) {
-                    String name = line.substring(4).strip();
-                    current = null;
-                    if (name.startsWith("b/")) {
-                        current = new BitSet();
-                        changed.put(root.resolve(name.substring(2)).toAbsolutePath().normalize(), current);
+        // Fixed prefixes and unquoted names whatever the user's git configuration says.
+        String diff = git(root, "-c", "core.quotepath=off", "diff", "-U0", "--no-color", "--no-ext-diff",
+                "--src-prefix=a/", "--dst-prefix=b/", base, "--");
+        if (diff == null) throw new UsageException("--changed: git diff against '" + ref + "' failed");
+        BitSet current = null;
+        Pattern hunk = Pattern.compile("^@@ -\\d+(?:,\\d+)? \\+(\\d+)(?:,(\\d+))? @@");
+        for (String line : diff.split("\n")) {
+            if (line.startsWith("+++ ")) {
+                String name = line.substring(4);
+                if (name.startsWith("\"")) name = unquoteGitPath(name);
+                else if (name.endsWith("\t")) name = name.substring(0, name.length() - 1);
+                current = null;
+                if (name.startsWith("b/")) {
+                    current = new BitSet();
+                    try {
+                        changed.put(changedKey(root.resolve(name.substring(2))), current);
+                    } catch (java.nio.file.InvalidPathException e) {
+                        current = null;   // a name this JVM's locale cannot represent; the walk cannot reach it either
                     }
-                } else if (current != null) {
-                    Matcher m = hunk.matcher(line);
-                    if (m.find()) {
-                        int from = Integer.parseInt(m.group(1));
-                        int count = m.group(2) == null ? 1 : Integer.parseInt(m.group(2));
-                        if (count > 0) current.set(from, from + count);
-                    }
+                }
+            } else if (current != null) {
+                Matcher m = hunk.matcher(line);
+                if (m.find()) {
+                    int from = Integer.parseInt(m.group(1));
+                    int count = m.group(2) == null ? 1 : Integer.parseInt(m.group(2));
+                    if (count > 0) current.set(from, from + count);
                 }
             }
         }
-        String untracked = git(root, "ls-files", "--others", "--exclude-standard");
+        String untracked = git(root, "ls-files", "-z", "--others", "--exclude-standard");
         if (untracked != null) {
-            for (String name : untracked.split("\n")) {
-                if (!name.isBlank()) changed.put(root.resolve(name.strip()).toAbsolutePath().normalize(), null);
+            for (String name : untracked.split("\0")) {
+                if (name.isEmpty()) continue;
+                try {
+                    changed.put(changedKey(root.resolve(name)), null);
+                } catch (java.nio.file.InvalidPathException e) {
+                    // as above
+                }
             }
         }
         return changed;
+    }
+
+    /** git reports real paths; a path given through a symbolic link must be looked up the same way. */
+    static Path changedKey(Path p) {
+        try {
+            return p.toRealPath();
+        } catch (IOException e) {
+            return p.toAbsolutePath().normalize();
+        }
+    }
+
+    /** Undoes git's C-style quoting of a path such as {@code "b/caf\303\251.java"}. */
+    static String unquoteGitPath(String quoted) {
+        String s = quoted.endsWith("\"") && quoted.length() > 1 ? quoted.substring(1, quoted.length() - 1) : quoted.substring(1);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c != '\\' || i + 1 >= s.length()) {
+                int cp = s.codePointAt(i);
+                byte[] b = new String(Character.toChars(cp)).getBytes(StandardCharsets.UTF_8);
+                out.write(b, 0, b.length);
+                i += Character.charCount(cp) - 1;
+                continue;
+            }
+            char n = s.charAt(++i);
+            if (n >= '0' && n <= '7' && i + 2 < s.length()) {
+                out.write(Integer.parseInt(s.substring(i, i + 3), 8));
+                i += 2;
+                continue;
+            }
+            out.write(switch (n) {
+                case 'a' -> 7; case 'b' -> 8; case 't' -> 9; case 'n' -> 10; case 'v' -> 11; case 'f' -> 12; case 'r' -> 13;
+                default -> n;
+            });
+        }
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 
     static String git(Path dir, String... args) {
         List<String> command = new ArrayList<>(List.of("git", "-C", dir.toString()));
         command.addAll(Arrays.asList(args));
         try {
-            Process p = new ProcessBuilder(command).redirectErrorStream(false).start();
+            Process p = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();   // an unread pipe could fill and block git
             p.getOutputStream().close();
             byte[] out;
             try (InputStream in = p.getInputStream()) {
@@ -1304,13 +1389,23 @@ public final class LegacyScan {
         System.out.println(sb);
     }
 
+    /** Escapes a workflow command's message, as GitHub's runner reads it. */
+    static String annotationData(String s) {
+        return s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A");
+    }
+
+    /** Escapes a workflow command property value: ',' and ':' would otherwise end it. */
+    static String annotationProperty(String s) {
+        return annotationData(s).replace(":", "%3A").replace(",", "%2C");
+    }
+
     void reportGithub(List<Finding> findings) {
         Path cwd = Path.of("").toAbsolutePath();
         for (Finding f : findings) {
             String level = f.status() == Status.REMOVED ? "error" : f.status() == Status.SUPERSEDED ? "notice" : "warning";
-            String message = (f.guide().title() + ". " + f.guide().note()).replace("%", "%25").replace("\r", "").replace("\n", "%0A");
-            System.out.printf("::%s file=%s,line=%d,title=%s (%s)::%s%n", level, display(cwd, f.file()), f.line(),
-                    f.guide().id(), f.status().label(), message);
+            String message = annotationData(f.guide().title() + ". " + f.guide().note());
+            System.out.printf("::%s file=%s,line=%d,title=%s::%s%n", level, annotationProperty(display(cwd, f.file())), f.line(),
+                    annotationProperty(f.guide().id() + " (" + f.status().label() + ")"), message);
         }
         System.out.println(findings.size() + " legacy pattern" + (findings.size() == 1 ? "" : "s") + " found.");
     }
@@ -1616,7 +1711,7 @@ public final class LegacyScan {
             if (!interesting(unix(file), guides)) return 0;
             String level = System.getenv("MODERN_JAVA_HOOK_LEVEL");
             if (level != null && !level.isBlank()) minStatus = Status.parse(level);
-            String text = Files.readString(file);
+            String text = readText(file);
 
             List<String> written = new ArrayList<>();
             if (toolInput.get("new_string") instanceof String s) written.add(s);
@@ -1628,7 +1723,7 @@ public final class LegacyScan {
                 lines = linesContaining(text.replace("\r\n", "\n"), written);
             } else {
                 Map<Path, BitSet> changed = gitChangedLines(file, "HEAD");
-                Path key = file.toAbsolutePath().normalize();
+                Path key = changedKey(file);
                 if (changed != null && changed.containsKey(key)) lines = changed.get(key);
             }
             Facts facts = factsFor(file);

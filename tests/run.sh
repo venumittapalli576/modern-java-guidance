@@ -354,6 +354,38 @@ if XDG_CACHE_HOME="$WORK/cache" sh "$ROOT/hooks/post-edit.sh" < /dev/null; then 
 out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$P/src/main/java/demo/Fresh.java" | XDG_CACHE_HOME="$WORK/cache" sh "$ROOT/hooks/post-edit.sh" 2>&1); got=$?
 if [ "$got" = 2 ] && printf '%s' "$out" | grep -q "jakarta-ee-namespace"; then ok "hook script: compiled cache path reports findings"; else fail "hook script: compiled cache path reports findings (exit $got)" "$out"; fi
 
+# ---------------------------------------------------------------- robustness
+G="git -c user.email=t@example.com -c user.name=t"
+P="$WORK/refs"; mkdir -p "$P"; printf 'class A { java.util.Date d = new java.util.Date(); }\n' > "$P/A.java"
+( cd "$P" && git init -q . && $G add -A && $G commit -qm init )
+expect "--changed: an unknown ref is an error, not a silent pass" 64 "does not know the ref 'origin/nope'" scan scan "$P" --changed origin/nope
+P="$WORK/nocommits"; mkdir -p "$P"; legacy_java "$P/src/Legacy.java"; ( cd "$P" && git init -q . && git add -A )
+expect "--changed: staged files count in a repo with no commits yet" 1 "jakarta-ee-namespace" scan scan "$P" --changed
+P="$WORK/gitconfig"; mkdir -p "$P"; printf 'class A {}\n' > "$P/A.java"
+( cd "$P" && git init -q . && $G add -A && $G commit -qm init && git config diff.mnemonicPrefix true && git config diff.noprefix true )
+printf 'class A { java.util.Date d = new java.util.Date(); }\n' > "$P/A.java"
+expect "--changed: works whatever diff prefixes git is configured with" 0 "java-time" scan scan "$P" --changed
+P="$WORK/names"; mkdir -p "$P"; printf 'x\n' > "$P/x"; ( cd "$P" && git init -q . && $G add -A && $G commit -qm init )
+printf 'class A { java.util.Date d = new java.util.Date(); }\n' > "$P/Café.java"
+expect "--changed: non-ASCII file names are found" 0 "Café.java" env LC_ALL=C.UTF-8 java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan "$P" --changed
+( cd "$P" && git add -A )
+expect "--changed: non-ASCII file names are found once staged" 0 "Café.java" env LC_ALL=C.UTF-8 java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan "$P" --changed
+P="$WORK/real"; mkdir -p "$P"; legacy_java "$P/Legacy.java"; ln -s "$P" "$WORK/link"
+expect "a directory given through a symbolic link is scanned" 1 "jakarta-ee-namespace" scan scan "$WORK/link"
+( cd "$P" && git init -q . && $G add -A && $G commit -qm init ); printf 'class B { java.util.Date d = new java.util.Date(); }\n' > "$P/B.java"
+expect "--changed: works through a symbolic link" 0 "java-time" scan scan "$WORK/link" --changed
+P="$WORK/latin1"; mkdir -p "$P"; printf 'class A { /* caf\351 */ java.util.Date d = new java.util.Date(); }\n' > "$P/A.java"
+expect "a file that is not UTF-8 is still scanned" 0 "1 finding in 1 of 1 file" scan scan "$P"
+P="$WORK/jenv"; mkdir -p "$P"; printf '<project/>\n' > "$P/pom.xml"; printf 'openjdk64-17.0.2\n' > "$P/.java-version"; printf 'class A {}\n' > "$P/A.java"
+expect "a jenv .java-version name is read as Java 17, not 64" 0 "Project: Java 17," scan scan "$P"
+P="$WORK/gradle-comment"; mkdir -p "$P"; printf 'class A {}\n' > "$P/A.java"
+printf '// jvmToolchain(8)\n/* sourceCompatibility = 1.8 */\nkotlin { jvmToolchain(21) }\n' > "$P/build.gradle.kts"
+expect "a commented-out Gradle Java version is ignored" 0 "Project: Java 21," scan scan "$P"
+P="$WORK/comma"; mkdir -p "$P/a,b:c"; legacy_java "$P/a,b:c/Legacy.java"
+expect "github format escapes ',' and ':' in the file name" 1 "^::error file=.*a%2Cb%3Ac/Legacy.java,line=" scan scan "$P" --format github
+V=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$ROOT/.claude-plugin/plugin.json" | head -1)
+expect "--version matches the plugin version" 0 "^legacy-scan $V\$" scan --version
+
 # ---------------------------------------------------------------- source-launcher mode finds its own guides
 expect "java LegacyScan.java works with no --guides" 0 "^OK:" java "$SRC" selftest
 
