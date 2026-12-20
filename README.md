@@ -161,6 +161,7 @@ java LegacyScan.java scan [paths]            Scan files or directories
 java LegacyScan.java scan --changed [ref]    Only lines changed since a git ref, plus new files
 java LegacyScan.java scan --min deprecated   Hide the superseded tier
 java LegacyScan.java scan --format github    Annotations for a pull request
+java LegacyScan.java scan --format sarif     SARIF 2.1.0 for GitHub code scanning
 java LegacyScan.java explain <id>            Print one guide
 java LegacyScan.java search <words>          Find a guide by keyword
 java LegacyScan.java list [category]         List every guide
@@ -187,6 +188,30 @@ Carbon date: 2014. The oldest pattern here (base64-and-hex) has had a standard r
     java "$RUNNER_TEMP/mjg/skills/modern-java-guidance/scripts/LegacyScan.java" \
       scan . --changed "origin/${{ github.base_ref }}" --format github --fail-on deprecated
 ```
+
+**In GitHub code scanning.** With `--format sarif`, findings become code scanning alerts in the repository's Security tab and on pull requests. File paths in the SARIF file are relative to the root of the git repository being scanned, as code scanning expects:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write   # to upload the results
+steps:
+  - uses: actions/checkout@v4
+  - uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: '21'
+  - run: |
+      git clone --depth 1 https://github.com/venumittapalli576/modern-java-guidance "$RUNNER_TEMP/mjg"
+      java "$RUNNER_TEMP/mjg/skills/modern-java-guidance/scripts/LegacyScan.java" \
+        scan . --format sarif --fail-on never > legacy-scan.sarif
+  - uses: github/codeql-action/upload-sarif@v4
+    with:
+      sarif_file: legacy-scan.sarif
+      category: legacy-scan
+```
+
+`removed` findings are errors, `deprecated` and `hazard` are warnings, and `superseded` are notes. `--fail-on never` lets the upload run whatever the scan finds. On a private repository, code scanning needs GitHub Code Security to be enabled ([GitHub's guide](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/integrate-with-existing-tools/upload-sarif-file)).
 
 **Suppressing a finding.** Put a comment on the line or the line above it. Say why.
 
@@ -235,6 +260,8 @@ The first version of several detectors was wrong on Kafka: it flagged Kafka's ow
 A guide is one Markdown file with a Before and an After. If you have watched an agent write something that stopped being right years ago, that is a guide. See [CONTRIBUTING.md](CONTRIBUTING.md). Corrections are as welcome as additions: if a version number or a claim here is wrong, open an issue with the source.
 
 ## Credits
+
+This project is built with AI coding agents (Claude Code), directed and reviewed by the maintainer, and the commit history shows it. That is also why it checks itself: the self-test, the compiled examples, the real-codebase trials and a primary source for every guide are there so that nothing here has to be taken on trust.
 
 The idea of version-aware guidance plus a legacy scan comes from [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance), which does this for the web platform. This is the same idea for Java and Spring. It is an independent project and is not affiliated with Google, Oracle, Broadcom or the Spring team.
 

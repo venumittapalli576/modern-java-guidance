@@ -268,6 +268,53 @@ if command -v python3 >/dev/null 2>&1; then
     if printf '%s' "$JSON" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["findings"] and all(k in d["findings"][0] for k in ("file","line","status","guide","title","note","source"))' 2>/dev/null; then ok "json output parses and has the documented fields"; else fail "json output parses and has the documented fields" "$JSON"; fi
 fi
 
+SARIF=$(cd "$P" && java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan . --format sarif 2>/dev/null); got=$?
+if [ "$got" = 1 ]; then ok "sarif format keeps the exit code"; else fail "sarif format keeps the exit code (exit $got, wanted 1)"; fi
+if command -v python3 >/dev/null 2>&1; then
+    if printf '%s' "$SARIF" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["version"] == "2.1.0" and len(d["runs"]) == 1
+run = d["runs"][0]
+rules = run["tool"]["driver"]["rules"]
+assert run["results"] and len({r["id"] for r in rules}) == len(rules)
+for r in run["results"]:
+    assert rules[r["ruleIndex"]]["id"] == r["ruleId"]
+    assert r["level"] in ("error", "warning", "note") and r["message"]["text"]
+    loc = r["locations"][0]["physicalLocation"]
+    assert loc["artifactLocation"]["uriBaseId"] == "%SRCROOT%" and not loc["artifactLocation"]["uri"].startswith("/")
+    assert loc["region"]["startLine"] >= 1
+assert any(r["ruleId"] == "jakarta-ee-namespace" and r["level"] == "error" for r in run["results"])
+assert "uri" not in run["originalUriBaseIds"]["%SRCROOT%"], "the local directory must not be in the log"
+' 2>/dev/null; then ok "sarif output is SARIF 2.1.0 with relative locations and matching rules"; else fail "sarif output is SARIF 2.1.0 with relative locations and matching rules" "$SARIF"; fi
+fi
+if command -v python3 >/dev/null 2>&1; then
+    printf '%s' "$SARIF" | python3 -c '
+import json, sys
+rules = json.load(sys.stdin)["runs"][0]["tool"]["driver"]["rules"]
+for r in rules:
+    md = r["help"]["markdown"]
+    assert "/blob/main/skills/modern-java-guidance/guides/" + r["properties"]["tags"][0] + "/" + r["id"] + ".md" in md, md
+' 2>/dev/null && ok "sarif rules link to their guide" || fail "sarif rules link to their guide" "$SARIF"
+    P="$WORK/sarif-repo"; boot_pom "$P/service" 4.0.1 25; legacy_java "$P/service/src/main/java/demo/Legacy.java"
+    git -C "$P" init -q
+    SUB=$(cd "$P/service" && java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan . --format sarif 2>/dev/null)
+    printf '%s' "$SUB" | python3 -c '
+import json, sys
+run = json.load(sys.stdin)["runs"][0]
+uris = {r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in run["results"]}
+assert uris and all(u.startswith("service/") for u in uris), uris
+' 2>/dev/null && ok "sarif paths are relative to the git root when run from a subdirectory" || fail "sarif paths are relative to the git root when run from a subdirectory" "$SUB"
+    OUT=$(cd "$WORK" && java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan sarif-repo/service --format sarif 2>/dev/null)
+    printf '%s' "$OUT" | python3 -c '
+import json, sys
+uris = {r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in json.load(sys.stdin)["runs"][0]["results"]}
+assert uris and all(u.startswith("service/src/") for u in uris), uris
+' 2>/dev/null && ok "sarif paths follow the scanned repository, not the working directory" || fail "sarif paths follow the scanned repository, not the working directory" "$OUT"
+fi
+P="$WORK/clean-sarif"; mkdir -p "$P"; printf 'class Clean {}\n' > "$P/Clean.java"
+expect "sarif with no findings is still a complete log" 0 '"results": \[\]' scan scan "$P" --format sarif
+
 # ---------------------------------------------------------------- git: only changed lines
 P="$WORK/repo"; boot_pom "$P" 4.0.1 25; mkdir -p "$P/src/main/java/demo"
 cat > "$P/src/main/java/demo/Old.java" <<'JAVA'
