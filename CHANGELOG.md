@@ -14,8 +14,8 @@ Scanner fixes:
 - A jenv `.java-version` such as `openjdk64-17.0.2` is read as Java 17, not 64.
 - Comments in Gradle builds are ignored, so a commented-out `jvmToolchain(8)` no longer wins over the real setting.
 - `--format github` escapes `,` and `:` in file names, which used to cut the annotation short.
-- `--version` reports 0.2.0, the released version, instead of 0.1.0.
 - The Claude Code hook stays silent when the `java` on `PATH` is older than 17. It used to show about 300 lines of compiler errors (or an `UnsupportedClassVersionError`) after every edit, because only the scanner's own exit code 2 is now passed on. The README says how to recognize an old JDK when running the scanner by hand.
+- `--version` reports 0.2.0, the released version, instead of 0.1.0.
 
 ## 0.2.1
 
