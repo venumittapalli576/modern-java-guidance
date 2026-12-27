@@ -16,7 +16,7 @@
 #   ARMS       which arms to run                              (default: "without with")
 #   TASKS      task file name pattern, e.g. '0[1-3]-*'        (default: all)
 #   MAX_TURNS  turn limit per run                             (default: 40)
-#   OUT        output directory                               (default: bench/runs/<UTC timestamp>)
+#   OUT        output directory                               (default: ~/mjg-bench-runs/<UTC timestamp>)
 #   CLAUDE     the claude executable                          (default: claude)
 set -eu
 
@@ -26,7 +26,7 @@ REPS="${REPS:-3}"
 ARMS="${ARMS:-without with}"
 TASKS="${TASKS:-*}"
 MAX_TURNS="${MAX_TURNS:-40}"
-OUT="${OUT:-$ROOT/bench/runs/$(date -u +%Y%m%dT%H%M%SZ)}"
+OUT="${OUT:-$HOME/mjg-bench-runs/$(date -u +%Y%m%dT%H%M%SZ)}"
 CLAUDE="${CLAUDE:-claude}"
 
 command -v "$CLAUDE" >/dev/null 2>&1 || { echo "run.sh: '$CLAUDE' not found. Install Claude Code or set CLAUDE." >&2; exit 64; }
@@ -55,13 +55,11 @@ run_one() { # run_one <arm> <task file> <rep>
     ( cd "$dir" && git init -q . && git add -A \
         && git -c user.email=bench@example.com -c user.name=bench commit -qm template )
 
-    plugin=""
-    [ "$arm" = with ] && plugin="--plugin-dir $ROOT"
 
     echo "$(date -u +%H:%M:%S) $arm $name #$rep"
     # --setting-sources project keeps the user's own settings, and any copy of this plugin installed
     # there, out of both arms. The project has no settings of its own.
-    # shellcheck disable=SC2086
+    if [ "$arm" = with ]; then set -- --plugin-dir "$ROOT"; else set --; fi
     ( cd "$dir" && "$CLAUDE" -p "$(cat "$task")" \
         --model "$MODEL" \
         --output-format stream-json --verbose \
@@ -72,10 +70,12 @@ run_one() { # run_one <arm> <task file> <rep>
         --no-session-persistence \
         --allowedTools Read Write Edit MultiEdit Glob Grep "Bash(mvn:*)" "Bash(./mvnw:*)" "Bash(java:*)" \
         --disallowedTools WebFetch WebSearch \
-        $plugin ) > "$dir.jsonl" 2> "$dir.err" || echo "  claude exited $? (kept; the scorer records it)"
+        "$@" ) > "$dir.jsonl" 2> "$dir.err" || echo "  claude exited $? (kept; the scorer records it)"
 
     # Guard: the plugin must be loaded in the "with" arm and absent from the "without" arm.
-    init=$(grep -m 1 '"subtype":"init"' "$dir.jsonl" || true)
+    # The working directory and the plugin directory can contain the repository's name, so drop the
+    # cwd field and look only for the plugin's name as Claude Code lists it.
+    init=$(grep -m 1 '"subtype":"init"' "$dir.jsonl" | sed 's/"cwd":"[^"]*"//' || true)
     if [ -z "$init" ]; then
         echo "run.sh: no init event in $dir.jsonl; see $dir.err" >&2; exit 1
     fi
@@ -97,4 +97,4 @@ for rep in $(seq 1 "$REPS"); do
 done
 
 echo "finished=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$OUT/meta.properties"
-echo "Done. Score with: java $ROOT/bench/Score.java $OUT"
+echo "Done. Score with: cd \"$ROOT\" && java bench/Score.java \"$OUT\""

@@ -32,18 +32,15 @@ The headline will be the two independent measures. A difference in the scanner m
 
 ## Running it
 
-It calls a model, so it costs money or plan usage. It needs Claude Code signed in, git, Maven, and a JDK 25 for scoring.
+It calls a model, so it costs money or plan usage. [RUNNING.md](RUNNING.md) has the step-by-step guide: what you need, a two-run pilot that shows the real cost, the full run, scoring, and which files to share. In short:
 
 ```sh
-# a pilot: one task, one run per arm, to check that everything works and see the real cost
-TASKS='01-*' REPS=1 MODEL=claude-sonnet-5-6 sh bench/run.sh
-# the full run
-REPS=3 MODEL=claude-sonnet-5-6 sh bench/run.sh
-# scoring (JAVA_HOME must be a JDK 25, because the template targets Java 25)
-java bench/Score.java bench/runs/<timestamp>
+TASKS='01-*' REPS=1 sh bench/run.sh              # pilot: one task, one run per arm
+REPS=3 sh bench/run.sh                           # the full 60 runs
+java bench/Score.java ~/mjg-bench-runs/<folder>  # needs a JDK 25 or later; run from the repository folder
 ```
 
-`Score.java` writes `results.csv` (one row per run) and `summary.md` next to the runs. `bench/runs/` is not committed.
+`Score.java` writes `results.csv` (one row per run) and `summary.md` next to the runs, which go to `~/mjg-bench-runs/` unless `OUT` says otherwise.
 
 ### What it costs
 

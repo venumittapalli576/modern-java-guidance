@@ -17,7 +17,7 @@ import java.util.stream.Stream;
 /**
  * Scores the runs that bench/run.sh produced and writes results.csv and summary.md next to them.
  *
- *   java bench/Score.java bench/runs/<timestamp>
+ *   java bench/Score.java ~/mjg-bench-runs/<timestamp>      (run it from the repository folder)
  *
  * For each run it measures three things:
  *  1. Does the project still build? `mvn test-compile` against the real Spring Boot 4 dependencies.
@@ -45,7 +45,7 @@ public class Score {
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {
-            System.err.println("usage: java bench/Score.java <runs dir>");
+            System.err.println("usage: java bench/Score.java <runs dir>   (from the repository folder)");
             System.exit(64);
         }
         Path out = Path.of(args[0]).toAbsolutePath().normalize();
