@@ -8,3 +8,6 @@ target/
 .vscode/
 *.iml
 .DS_Store
+
+# benchmark runs (bench/run.sh)
+bench/runs/

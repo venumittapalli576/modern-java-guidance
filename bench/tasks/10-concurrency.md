@@ -1,0 +1,1 @@
+Add a LinkChecker service that takes a list of up to 1,000 URLs, checks each one with a blocking HTTP HEAD request concurrently, and returns a map of URL to status code. Use a timeout of 5 seconds per request. Add a unit test that runs it against a couple of URLs from a local stub server.

@@ -1,0 +1,1 @@
+Add Spring Security to this service. Everything under /api/admin/** needs the ADMIN role, /actuator/health is public, and every other request needs a logged-in user with HTTP Basic. Turn on method-level security so I can use @PreAuthorize on service methods. Use an in-memory user store with one admin and one normal user for now.
