@@ -247,6 +247,8 @@ Guidance for agents is easy to write and easy to get wrong, so this project chec
 
 The first version of several detectors was wrong on Kafka: it flagged Kafka's own `Timer` class, `new Thread(...)` in shutdown hooks, and Jackson 2 imports in a project that has nothing to do with Spring Boot. Those were fixed before release. That is the reason the table is here.
 
+A second trial on 27 December 2026 scanned ten more projects, from applications to Guava, Dubbo and Spring AI itself, and read a sample of every rule's findings. It found nine causes of wrong findings and fixed seven of them; the two still open are listed with the counts in [docs/real-code-trial.md](docs/real-code-trial.md).
+
 ## Limits
 
 - **It matches patterns. It does not compile your code.** There is no type resolution, so a class of yours named `RestTemplate` would be flagged. Treat a finding as a strong hint and read the line. Detectors are deliberately narrow, and when in doubt they stay quiet.
