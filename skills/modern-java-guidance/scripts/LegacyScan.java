@@ -57,6 +57,7 @@ public final class LegacyScan {
     static final Version DEFAULT_BOOT = new Version(4, 0);
     /** Assumed when a build exists but does not state its Java level: the lowest level current frameworks accept. */
     static final Version CONSERVATIVE_JAVA = new Version(17, 0);
+    static final Version LAST_BOOT_BEFORE_JAVA_17 = new Version(2, 7);
     static final String CONFIG_FILE = ".modern-java";
     static final Version LATEST = new Version(999, 0);
 
@@ -628,8 +629,7 @@ public final class LegacyScan {
                 boolean isBuild = name.equals("pom.xml") || name.startsWith("build.gradle");
                 if (isBuild) {
                     buildSeen = true;
-                    String live = stripComments(name, text);
-                    if (live.contains("spring-boot") || live.contains("org.springframework.boot")) bootMentioned = true;
+                    if (usesBoot(name, stripComments(name, text))) bootMentioned = true;
                 }
                 Version j = java == null ? detectJava(name, text) : null;
                 Version b = boot == null && !noBoot ? detectBoot(name, text) : null;
@@ -645,9 +645,24 @@ public final class LegacyScan {
         if (java == null) java = buildSeen ? CONSERVATIVE_JAVA : DEFAULT_JAVA;
         if (boot == null && !noBoot) {
             // a build that never mentions Spring Boot is not a Spring Boot project: its guides stay silent
-            if (buildSeen && !bootMentioned) bootKnown = true; else boot = DEFAULT_BOOT;
+            if (buildSeen && !bootMentioned) bootKnown = true;
+            // Spring Boot 3 needs Java 17, so a build pinned to Java 8 or 11 is at most on Boot 2.7
+            else boot = javaKnown && java.major() < 17 ? LAST_BOOT_BEFORE_JAVA_17 : DEFAULT_BOOT;
         }
         return new Facts(java, boot, javaKnown, bootKnown, origin == null ? "no build file" : origin);
+    }
+
+    /**
+     * Whether a build file uses Spring Boot, as opposed to mentioning it. Only the group id counts, so a
+     * module named dubbo-spring-boot-autoconfigure does not, and in a POM a version managed in
+     * dependencyManagement or pluginManagement is not a use.
+     */
+    static boolean usesBoot(String fileName, String live) {
+        if (fileName.equals("pom.xml")) {
+            live = live.replaceAll("<dependencyManagement>[\\s\\S]*?</dependencyManagement>", " ")
+                    .replaceAll("<pluginManagement>[\\s\\S]*?</pluginManagement>", " ");
+        }
+        return live.contains("org.springframework.boot");
     }
 
     static String readQuietly(Path file) {
@@ -712,7 +727,8 @@ public final class LegacyScan {
                     "spring-boot-gradle-plugin:([\\d.]+)", "spring-boot-dependencies:([\\d.]+)",
                     "springBootVersion\\s*=\\s*['\"]([\\d.]+)");
         } else if (fileName.endsWith("libs.versions.toml")) {
-            patterns = List.of("(?mi)^\\s*spring[-_]?boot\\s*=\\s*\"([\\d.]+)");
+            // [versions] spring-boot = "3.5.0", or [plugins] spring-boot = 'org.springframework.boot:4.2.0'
+            patterns = List.of("(?mi)^\\s*spring[-_]?boot\\s*=\\s*[\"'](?:org\\.springframework\\.boot:)?([\\d.]+)");
         } else if (fileName.equals("gradle.properties")) {
             patterns = List.of("(?mi)^\\s*spring[-_.]?boot[-_.]?version\\s*=\\s*([\\d.]+)");
         } else {
@@ -736,7 +752,13 @@ public final class LegacyScan {
         }
         if (lower.endsWith(".xml")) {
             String stripped = stripXmlComments(raw);
-            return new Views(raw, stripped, stripped, blankExcept(raw, stripped));
+            String comments = blankExcept(raw, stripped);
+            if (lower.endsWith("pom.xml")) {
+                // An <exclusion> keeps an artifact out of the build: it is never a use of it.
+                raw = blankExclusions(raw);
+                stripped = blankExclusions(stripped);
+            }
+            return new Views(raw, stripped, stripped, comments);
         }
         String stripped = stripHashComments(raw, lower.endsWith(".properties"));
         String comments = blankExcept(raw, stripped);
@@ -846,6 +868,16 @@ public final class LegacyScan {
             return s.replaceAll("(?m)^\\s*[#!].*$", "");
         }
         return stripXmlComments(s);
+    }
+
+    /** Blanks every {@code <exclusions>} block of a POM, keeping line breaks so line numbers hold. */
+    static String blankExclusions(String s) {
+        Matcher m = Pattern.compile("<exclusions>[\\s\\S]*?</exclusions>").matcher(s);
+        StringBuilder sb = new StringBuilder(s);
+        while (m.find()) {
+            for (int i = m.start(); i < m.end(); i++) if (sb.charAt(i) != '\n') sb.setCharAt(i, ' ');
+        }
+        return sb.toString();
     }
 
     static String stripXmlComments(String s) {

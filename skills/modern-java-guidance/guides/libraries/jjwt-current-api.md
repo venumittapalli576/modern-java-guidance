@@ -7,7 +7,7 @@ note: 'JJWT 0.12 (2023) deprecated setSigningKey, parseClaimsJws, setSubject and
 source: https://github.com/jwtk/jjwt/blob/master/CHANGELOG.md
 modern-since: 2023
 detect:
-  - 'code *.java /\.setSigningKey\s*\(|\.parseClaimsJws\s*\(|\bJwts\.parserBuilder\s*\(|\bSignatureAlgorithm\.[HREP]S\d{3}\b/'
+  - 'code *.java /\.setSigningKey\s*\(|\.parseClaimsJws\s*\(|\bJwts\.parserBuilder\s*\(|\.signWith\s*\([^;]*\bSignatureAlgorithm\.[HREP]S\d{3}\b/'
   - 'raw pom.xml,build.gradle,build.gradle.kts /<artifactId>jjwt<\/artifactId>|io\.jsonwebtoken:jjwt:/'
 ---
 

@@ -8,7 +8,7 @@ note: 'Spring AI 2.0 removed toolNames(), SpringBeanToolCallbackResolver and int
 source: https://docs.spring.io/spring-ai/reference/upgrade-notes.html
 modern-since: 2026
 detect:
-  - 'code *.java /\.toolNames\s*\(|\.internalToolExecutionEnabled\s*\(|\bSpringBeanToolCallbackResolver\b|\bToolExecutionEligibilityPredicate\b|\bToolCallAdvisor\b/'
+  - 'code *.java /\.toolNames\s*\(|\.internalToolExecutionEnabled\s*\(|\bSpringBeanToolCallbackResolver\b|\bToolExecutionEligibilityPredicate\b/'
   - 'code application*.properties,application*.yml,application*.yaml /^spring\.ai\.[\w.-]+\.internal-tool-execution-enabled\b/'
 ---
 
@@ -42,6 +42,6 @@ String answer = chatClient.prompt()
 
 - `ChatClient` registers `ToolCallingAdvisor` on its own. Remove any `.advisors(ToolCallingAdvisor.builder().build())`.
 - `ChatModel.call(...)` now returns the raw tool-call response. If you call a `ChatModel` directly, drive the loop with `ToolCallingManager`, or use `ChatClient`.
-- `ToolCallAdvisor` was renamed `ToolCallingAdvisor`, and `ToolExecutionEligibilityPredicate` became `ToolExecutionEligibilityChecker`.
+- `ToolExecutionEligibilityPredicate` became `ToolExecutionEligibilityChecker`. `ToolCallAdvisor` was renamed `ToolCallingAdvisor`; the old name is still there in 2.0, deprecated for removal, so the scanner does not report it as removed.
 - `tools(t -> t.callbacks(cb).context(k, v))` is gone: write `.tools(cb).toolContext(Map.of(k, v))`.
 - Since 2.0.1 a conversation may call one tool 40 times and all tools 150 times before the manager stops it. Raise the limits with `spring.ai.tools.limits.*` if an agent loop legitimately needs more.

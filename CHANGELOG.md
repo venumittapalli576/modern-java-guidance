@@ -16,6 +16,17 @@ Scanner fixes:
 - `--format github` escapes `,` and `:` in file names, which used to cut the annotation short.
 - `--version` reports 0.2.0, the released version, instead of 0.1.0.
 
+False positives found by scanning ten public projects (see [docs/real-code-trial.md](docs/real-code-trial.md)):
+
+- A build only counts as Spring Boot when it uses the `org.springframework.boot` group. A module or artifact named `...-spring-boot-...`, or a Boot version managed in `dependencyManagement` or `pluginManagement`, no longer makes every module of a multi-module build a Spring Boot 4 module. On apache/dubbo this removed 66 `jakarta-ee-namespace` findings on JAX-RS and servlet modules that do not use Spring Boot.
+- When the Boot version is unknown and the build pins Java 8 or 11, the scanner assumes Spring Boot 2.7, the last line that runs on them, instead of 4.0.
+- `boxed-primitive-constructors` only matches a constructor call with one argument, so a class of your own named `Character` is no longer reported.
+- `spring-ai-explicit-tools` no longer reports `ToolCallAdvisor` as removed: Spring AI 2.0 still ships it, deprecated for removal, alongside `ToolCallingAdvisor`.
+- `<exclusions>` in a POM are ignored. Excluding `junit:junit` or `log4j:log4j` from a dependency was reported as using them.
+- `jjwt-current-api` no longer matches Spring Security's own `SignatureAlgorithm` enum (`JwsHeader.with(SignatureAlgorithm.RS256)`); it looks for JJWT's `signWith(..., SignatureAlgorithm...)`.
+- The Spring Boot version is read from a version catalog plugin entry such as `spring-boot = 'org.springframework.boot:4.2.0'`.
+- `jackson-java-time-module` applies only on Spring Boot 4. With Jackson 2, outside Boot or on Boot 3 and earlier, a mapper you build yourself still needs `JavaTimeModule`, and the old advice to remove it would have broken `java.time` serialization.
+
 ## 0.2.1
 
 - `retired-model-ids`: adds `claude-sonnet-4-5` and `claude-sonnet-4-5-20250929`, retired by Anthropic on 2026-11-30. The guide now lists the next scheduled shutdowns (OpenAI GPT-5 and o3 on 2026-12-11, GPT-4o and GPT-4.1 on 2027-01-14, Claude Opus 4.5 on 2027-01-22). Dates re-checked on 2026-12-06.

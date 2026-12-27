@@ -125,6 +125,64 @@ expect "no Spring Boot in the build: reported as such" 0 "Java 21, no Spring Boo
 refute "no Spring Boot in the build: Spring guides stay silent" "jakarta-ee-namespace|mockito-bean|rest-client" scan scan "$P"
 expect "no Spring Boot in the build: JDK guides still apply" 0 "java-time" scan scan "$P"
 
+# A multi-module build whose modules are named after Spring Boot, and whose parent only manages its
+# version, does not make every module a Spring Boot module (seen on apache/dubbo).
+P="$WORK/managed"; mkdir -p "$P/jaxrs/src/main/java/demo"
+cat > "$P/pom.xml" <<'POM'
+<project>
+  <properties><maven.compiler.release>17</maven.compiler.release></properties>
+  <modules><module>jaxrs</module><module>acme-spring-boot-starter</module></modules>
+  <dependencyManagement><dependencies><dependency>
+    <groupId>org.springframework.boot</groupId><artifactId>spring-boot-dependencies</artifactId>
+    <version>${spring_boot_version}</version><type>pom</type><scope>import</scope>
+  </dependency></dependencies></dependencyManagement>
+</project>
+POM
+printf '<project><parent><artifactId>managed</artifactId></parent><artifactId>jaxrs</artifactId></project>\n' > "$P/jaxrs/pom.xml"
+printf 'package demo;\nimport javax.ws.rs.core.Response;\nclass R {}\n' > "$P/jaxrs/src/main/java/demo/R.java"
+expect "module names and dependencyManagement are not a use of Spring Boot" 0 "Java 17, no Spring Boot" scan scan "$P/jaxrs"
+refute "a module that does not use Spring Boot keeps its javax imports" "jakarta-ee-namespace" scan scan "$P/jaxrs"
+
+P="$WORK/java8boot"; mkdir -p "$P"; legacy_java "$P/src/main/java/demo/Legacy.java"
+printf '<project><properties><maven.compiler.source>1.8</maven.compiler.source></properties><dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency></dependencies></project>\n' > "$P/pom.xml"
+expect "Java 8 with an unknown Boot version assumes Boot 2.7, not 4.0" 0 "Java 8, Spring Boot 2.7 \\(assumed\\)" scan scan "$P"
+refute "Java 8 with an unknown Boot version: no jakarta finding" "jakarta-ee-namespace" scan scan "$P"
+
+# Wrapper constructors take one argument. A class of your own named Character with more is not one
+# (seen in spring-ai's PDF reader).
+P="$WORK/boxed"; mkdir -p "$P"
+printf 'class B {\n  Object a = new Character(c, 4, false, true);\n  Object b = new Integer(Math.max(x, y));\n}\n' > "$P/B.java"
+expect "boxed constructor with one argument, commas nested inside it, is found" 0 "B.java,line=3,title=boxed-primitive-constructors" scan scan "$P" --format github
+refute "a constructor with several arguments is not a wrapper constructor" "B.java,line=2" scan scan "$P" --format github
+P="$WORK/toolcall"; mkdir -p "$P"; printf 'class T { Object a = ToolCallAdvisor.builder().build(); }\n' > "$P/T.java"
+refute "ToolCallAdvisor is deprecated in Spring AI 2.0, not removed" "spring-ai-explicit-tools" scan scan "$P/T.java"
+# Excluding JUnit 4 or Log4j 1 from a dependency is the fix, not a use (seen in langchain4j and dubbo).
+P="$WORK/exclusion"; boot_pom "$P" 3.5.7 21
+sed -i.bak 's#</project>#<dependencies><dependency><groupId>com.squareup.okhttp3</groupId><artifactId>mockwebserver</artifactId>\
+<exclusions><exclusion><groupId>junit</groupId>\
+<artifactId>junit</artifactId></exclusion><exclusion><groupId>log4j</groupId>\
+<artifactId>log4j</artifactId></exclusion></exclusions></dependency>\
+<dependency><groupId>junit</groupId>\
+<artifactId>junit</artifactId></dependency></dependencies></project>#' "$P/pom.xml" && rm -f "$P/pom.xml.bak"
+expect "a dependency on junit:junit is still found" 0 "pom.xml,line=13,title=junit-jupiter" scan scan "$P/pom.xml" --format github
+refute "an exclusion of junit:junit is not a use" "pom.xml,line=10,title=junit-jupiter" scan scan "$P/pom.xml" --format github
+refute "an exclusion of log4j is not a use" "log4j-1" scan scan "$P/pom.xml" --format github
+# Spring Security has its own SignatureAlgorithm enum (seen in halo); only JJWT's signWith form is legacy.
+P="$WORK/jws"; mkdir -p "$P"
+printf 'class J {\n  Object h = JwsHeader.with(SignatureAlgorithm.RS256).build();\n  Object t = Jwts.builder().signWith(key, SignatureAlgorithm.HS512).compact();\n}\n' > "$P/J.java"
+refute "Spring Security's SignatureAlgorithm is not JJWT" "J.java,line=2,title=jjwt" scan scan "$P" --format github
+expect "JJWT signWith with a SignatureAlgorithm is found" 0 "J.java,line=3,title=jjwt-current-api" scan scan "$P" --format github
+
+P="$WORK/catalog"; mkdir -p "$P/gradle"; legacy_java "$P/src/main/java/demo/Legacy.java"
+printf "plugins { id 'java' }\njava { toolchain { languageVersion = JavaLanguageVersion.of(21) } }\ndependencies { implementation 'org.springframework.boot:spring-boot-starter-web' }\n" > "$P/build.gradle"
+printf "[plugins]\nspring-boot = 'org.springframework.boot:3.4.1'\n" > "$P/gradle/libs.versions.toml"
+expect "version catalog plugin entry with the plugin id gives the Boot version" 1 "Spring Boot 3.4 \\[" scan scan "$P"
+
+# Outside Spring Boot 4, Jackson 2 needs JavaTimeModule registered (seen in langchain4j and dubbo).
+P="$WORK/jsr310"; mkdir -p "$P"; printf '<project><properties><maven.compiler.release>21</maven.compiler.release></properties></project>\n' > "$P/pom.xml"
+printf 'class M { Object m = new ObjectMapper().registerModule(new JavaTimeModule()); }\n' > "$P/M.java"
+refute "JavaTimeModule is not reported outside Spring Boot 4" "jackson-java-time-module" scan scan "$P"
+
 P="$WORK/unknown-java"; mkdir -p "$P"; legacy_java "$P/src/main/java/demo/Legacy.java"
 printf '<project><artifactId>x</artifactId></project>\n' > "$P/pom.xml"
 expect "build without a Java level: 17 is assumed and said so" 0 "Java 17 \(assumed\)" scan scan "$P"
