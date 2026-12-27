@@ -17,7 +17,9 @@ This repository is three things that fix it:
 - **A scanner** that enforces the same guides. It is one Java file with no dependencies. If you have a JDK, you can run it.
 - **An agent skill and a Claude Code hook**, so the agent writes the current form and gets corrected on the lines it just wrote.
 
-![The scanner reporting removed APIs in a generated Spring Security configuration](docs/demo.svg)
+![The scanner reporting removed APIs in a Spring Security configuration written the way agents write it](docs/demo.svg)
+
+The picture is the scanner's real output on [`examples/legacy-shop`](examples/legacy-shop), drawn by [`docs/demo/make-demo.sh`](docs/demo/make-demo.sh) so that it cannot drift from what the scanner prints.
 
 ## Try it in a minute
 
@@ -80,7 +82,7 @@ Three properties matter here:
 
 ## AI application code
 
-Seventeen of the guides are about building LLM applications on the JVM: Spring AI 1 and 2, LangChain4j 1.x, the provider SDKs, and model ids. [`examples/legacy-assistant`](examples/legacy-assistant) is a support assistant the way a 2024 tutorial writes it. This is the scan, with the explanations shortened:
+Seventeen of the guides are about building LLM applications on the JVM: Spring AI 1 and 2, LangChain4j 1.x, the provider SDKs, and model ids. [`examples/legacy-assistant`](examples/legacy-assistant) is a support assistant the way a 2024 tutorial writes it. This is the scan, with all but one explanation left out:
 
 ```
 $ java LegacyScan.java scan examples/legacy-assistant
@@ -97,11 +99,16 @@ src/main/java/com/example/assistant/SupportAssistant.java
      19  removed     Do not hard-code a retired model id  [retired-model-ids]
                      OpenAI shut down gpt-4, gpt-4-turbo and gpt-3.5-turbo on 2026-10-23. Claude 3.x, Claude 4.0 and
                      4.1, and Gemini 1.x and 2.0 ids are retired as well. A request that names a retired id fails.
+     20  removed     Use MessageChatMemoryAdvisor and pass the conversation id per call
+     21  removed     Use @Tool and ToolCallback instead of FunctionCallback  [spring-ai-tool-callbacks]
+     32  removed     Use ChatMemory.CONVERSATION_ID for the conversation id  [spring-ai-conversation-id]
 
 src/main/resources/application.properties
       2  removed     Do not hard-code a retired model id  [retired-model-ids]
       2  deprecated  Drop .options from Spring AI configuration keys  [spring-ai-options-properties]
+      3  deprecated  Drop .options from Spring AI configuration keys  [spring-ai-options-properties]
       4  removed     Select a model provider with spring.ai.model.*  [spring-ai-model-selection]
+      5  removed     Use the chat memory repository modules and keys  [spring-ai-chat-memory-repository]
 
 Project: Java 25, Spring Boot 4.1 [pom.xml]
 15 findings in 3 of 3 files: 12 removed, 3 deprecated
