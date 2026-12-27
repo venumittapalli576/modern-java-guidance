@@ -12,7 +12,7 @@ metadata:
 
 Most Java ever published was written for Java 8 and Spring Boot 1 or 2. Left alone, a model reproduces that majority: `javax.*` imports, `WebSecurityConfigurerAdapter`, `RestTemplate`, `@MockBean`, JUnit 4, `new Date()`, and JVM flags that stop a current JVM from starting. Some of it is merely dated. Much of it no longer compiles.
 
-This skill is 117 short guides, each a legacy pattern with its current replacement, the version where the replacement became available, and the version where the old form was deprecated or removed. A bundled scanner enforces the same guides mechanically.
+This skill is 118 short guides, each a legacy pattern with its current replacement, the version where the replacement became available, and the version where the old form was deprecated or removed. A bundled scanner enforces the same guides mechanically.
 
 ## How to work
 

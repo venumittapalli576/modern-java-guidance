@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/venumittapalli576/modern-java-guidance/actions/workflows/ci.yml/badge.svg)](https://github.com/venumittapalli576/modern-java-guidance/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![Guides: 117](https://img.shields.io/badge/guides-117-success.svg)](skills/modern-java-guidance/INDEX.md)
+[![Guides: 118](https://img.shields.io/badge/guides-118-success.svg)](skills/modern-java-guidance/INDEX.md)
 [![Runs on: JDK 17+](https://img.shields.io/badge/runs%20on-JDK%2017%2B-orange.svg)](#the-scanner)
 
 Most Java ever published was written for Java 8 and Spring Boot 1 or 2, and that is what a coding agent has read the most of. Ask one for a Spring Boot service and you get `javax.persistence`, `WebSecurityConfigurerAdapter`, `RestTemplate`, `@MockBean`, JUnit 4 and a Dockerfile with `-XX:MaxPermSize`. On Spring Boot 4 and Java 25, half of that does not compile and some of it stops the JVM from starting.
@@ -13,7 +13,7 @@ AI application code has it worse, because that ecosystem moves fastest. Ask for 
 
 This repository is three things that fix it:
 
-- **117 guides**, each one legacy pattern with its current replacement, the version where the replacement arrived, and the version where the old form was deprecated or removed.
+- **118 guides**, each one legacy pattern with its current replacement, the version where the replacement arrived, and the version where the old form was deprecated or removed.
 - **A scanner** that enforces the same guides. It is one Java file with no dependencies. If you have a JDK, you can run it.
 - **An agent skill and a Claude Code hook**, so the agent writes the current form and gets corrected on the lines it just wrote.
 
@@ -113,13 +113,13 @@ The retired-model check is deliberately narrow. It knows ids that the provider's
 
 ## What it covers
 
-117 guides in 19 categories. The full list, with statuses and version ranges, is in [INDEX.md](skills/modern-java-guidance/INDEX.md).
+118 guides in 19 categories. The full list, with statuses and version ranges, is in [INDEX.md](skills/modern-java-guidance/INDEX.md).
 
 | Area | Examples |
 |---|---|
 | Jakarta EE | `javax.persistence`, `javax.servlet`, `javax.validation` to `jakarta.*`, without touching the `javax` packages that belong to the JDK |
 | Spring Security 6 and 7 | `WebSecurityConfigurerAdapter`, `authorizeRequests`, `antMatchers`, the `and()` DSL, `@EnableGlobalMethodSecurity`, the old OAuth2 annotations |
-| Spring Boot 3 and 4 | Renamed starters, moved test slice packages, `@MockBean`, removed Undertow, renamed configuration keys that are silently ignored, `spring.factories` |
+| Spring Boot 3 and 4 | Renamed starters, moved test slice packages, `@MockBean`, removed Undertow, renamed configuration keys that are silently ignored, `spring.factories`, `org.springframework.lang` nullness annotations to JSpecify |
 | Spring Web | `RestTemplate` to `RestClient`, `WebClient.block()`, Feign to HTTP service clients, Springfox to springdoc, problem details |
 | Data | Hibernate 6 and 7 removals (`@Type(type=...)`, `@Where`, versioned dialects, legacy Criteria), `getOne`, Lombok `@Data` on entities |
 | Jackson 3 | `com.fasterxml.jackson.databind` to `tools.jackson`, and the annotations that did not move |
@@ -232,7 +232,7 @@ disable=switch-expressions
 Guidance for agents is easy to write and easy to get wrong, so this project checks itself.
 
 - **The guides are the rules.** Each guide's front matter carries its own detection patterns. There is no second rule file to drift away from the documentation.
-- **Every guide proves itself.** `selftest` checks that each guide's Before example is caught, that every detector is exercised by an example, and that every After example is clean under all 117 guides. It currently covers 152 detectors and 270 examples.
+- **Every guide proves itself.** `selftest` checks that each guide's Before example is caught, that every detector is exercised by an example, and that every After example is clean under all 118 guides. It currently covers 154 detectors and 274 examples.
 - **The After code builds.** [`examples/modern-jdk`](examples/modern-jdk) compiles with `-Xlint:deprecation,removal -Werror`, [`examples/modern-shop`](examples/modern-shop) is a Spring Boot 4 application that CI builds and tests on JDK 25, and [`examples/modern-assistant`](examples/modern-assistant) is built the same way against Spring AI 2.0.1.
 - **The JVM flag guides were run, not remembered.** All 36 options listed as stopping the JVM were passed to JDK 21 and observed to end in `Could not create the Java Virtual Machine`.
 - **Every guide cites a primary source**: a JEP, the Spring or Hibernate migration guide, or the project's own release notes.
