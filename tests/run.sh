@@ -353,6 +353,14 @@ unset MODERN_JAVA_HOOK_LEVEL
 if XDG_CACHE_HOME="$WORK/cache" sh "$ROOT/hooks/post-edit.sh" < /dev/null; then ok "hook script: runs and stays silent on empty input"; else fail "hook script: runs and stays silent on empty input"; fi
 out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$P/src/main/java/demo/Fresh.java" | XDG_CACHE_HOME="$WORK/cache" sh "$ROOT/hooks/post-edit.sh" 2>&1); got=$?
 if [ "$got" = 2 ] && printf '%s' "$out" | grep -q "jakarta-ee-namespace"; then ok "hook script: compiled cache path reports findings"; else fail "hook script: compiled cache path reports findings (exit $got)" "$out"; fi
+# A java older than 17 on PATH cannot compile or load the scanner. It prints errors and exits 1;
+# the hook must stay silent and exit 0 rather than show the agent a wall of compiler output.
+FAKE="$WORK/oldjdk"; mkdir -p "$FAKE"
+printf '#!/bin/sh\necho "LegacyScan.java:69: error: ; expected" >&2\nexit 1\n' > "$FAKE/java"
+printf '#!/bin/sh\nexit 2\n' > "$FAKE/javac"
+chmod +x "$FAKE/java" "$FAKE/javac"
+out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$P/src/main/java/demo/Fresh.java" | PATH="$FAKE:$PATH" XDG_CACHE_HOME="$WORK/cache-old" sh "$ROOT/hooks/post-edit.sh" 2>&1); got=$?
+if [ "$got" = 0 ] && [ -z "$out" ]; then ok "hook script: a JDK older than 17 is silent"; else fail "hook script: a JDK older than 17 is silent (exit $got)" "$out"; fi
 
 # ---------------------------------------------------------------- robustness
 G="git -c user.email=t@example.com -c user.name=t"
