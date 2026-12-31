@@ -184,7 +184,19 @@ It scans `.java` files, `pom.xml`, Gradle builds, `application.properties` and `
 Carbon date: 2014. The oldest pattern here (base64-and-hex) has had a standard replacement for 12 years.
 ```
 
-**In CI.** The exit code is 1 when a `removed` finding exists, which you can change with `--fail-on`. To hold pull requests to "no new legacy code" without touching what is already there:
+**As a GitHub Action.** One step runs the scanner from this repository's `action.yml`. It needs a JDK 17 or later, and uses the one on `PATH` or a JDK the GitHub-hosted runner image already has, so `actions/setup-java` is only needed on a runner without one. Findings show as annotations on the pull request, and the step fails when one is at or above `fail-on`:
+
+```yaml
+- uses: actions/checkout@v4
+- uses: venumittapalli576/modern-java-guidance@main   # or pin a commit SHA; there is no release tag yet
+  with:
+    path: .                 # files or directories, separated by spaces
+    fail-on: deprecated     # removed (default), deprecated, hazard, superseded or never
+```
+
+To report only what a pull request adds, check out with `fetch-depth: 0` and add `changed: origin/${{ github.base_ref }}`. To send the findings to code scanning as well, give the job `security-events: write` and add `upload-sarif: true`; the action then runs a second pass in SARIF and uploads it with `github/codeql-action/upload-sarif`. The other inputs match the scanner's options: `format` (github, text, json or sarif), `min`, `java`, `boot`, `only`, `disable`, `sarif-file` and `category`. The outputs are `exit-code` and `sarif-file`. This repository's CI runs the action on Linux, Windows and macOS against the example projects; the code scanning upload is not tested there, because it would create alerts in this repository.
+
+**In CI without the action.** The exit code is 1 when a `removed` finding exists, which you can change with `--fail-on`. To hold pull requests to "no new legacy code" without touching what is already there:
 
 ```yaml
 - uses: actions/checkout@v4
@@ -259,7 +271,7 @@ The first version of several detectors was wrong on Kafka: it flagged Kafka's ow
 - **It matches patterns. It does not compile your code.** There is no type resolution, so a class of yours named `RestTemplate` would be flagged. Treat a finding as a strong hint and read the line. Detectors are deliberately narrow, and when in doubt they stay quiet.
 - **For bulk migration, use [OpenRewrite](https://docs.openrewrite.org/).** It rewrites a whole codebase with full type information. This project does a different job: it keeps new code from being written the old way, and tells you where you stand.
 - **Version detection reads the build file as text.** Maven parents, the Spring Boot Gradle plugin, toolchains and version catalogs are understood. Versions computed in build logic are not, and then you need `.modern-java`.
-- **Tested on Linux with JDK 21.** CI adds JDK 17 and 25. The hook is a POSIX shell script. On Windows it needs the Git Bash that Claude Code already uses, and nobody has tried it there yet.
+- **Tested on Linux with JDK 21.** CI adds JDK 17 and 25, an `npx skills add` install, and a Windows job that runs the tests and the hook in Git Bash on a CRLF checkout and the scanner from PowerShell. The hook is a POSIX shell script, so on Windows it needs the Git Bash that Claude Code already uses. Nobody has used the Claude Code plugin on a real Windows machine yet.
 - **It will go stale too.** Spring Boot 4.2 and Spring Framework 7.1 are arriving as this is published, and model ids are retired every few months. Guides carry versions and sources so that they can be corrected.
 
 ## Contributing
