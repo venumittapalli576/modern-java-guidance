@@ -364,6 +364,17 @@ if [ -n "$WINDOWS" ]; then
     out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$WIN_FILE" | CLAUDE_PLUGIN_ROOT="$WIN_ROOT" XDG_CACHE_HOME="$WORK/cache-win" sh "$WIN_ROOT/hooks/post-edit.sh" 2>&1); got=$?
     if [ "$got" = 2 ] && printf '%s' "$out" | grep -q "jakarta-ee-namespace"; then ok "hook script: Windows paths in CLAUDE_PLUGIN_ROOT and file_path"; else fail "hook script: Windows paths in CLAUDE_PLUGIN_ROOT and file_path (exit $got)" "$out"; fi
 fi
+# Claude Code reads the hook's stderr as UTF-8, whatever the platform encoding is (on Windows a code page such as Cp1252).
+P="$WORK/ünïcode"; boot_pom "$P" 4.0.1 25; legacy_java "$P/src/main/java/demo/Fresh.java"
+LATIN1="-Dstdout.encoding=ISO-8859-1 -Dstderr.encoding=ISO-8859-1 -Dsun.stdout.encoding=ISO-8859-1 -Dsun.stderr.encoding=ISO-8859-1"
+# shellcheck disable=SC2086
+mkdir -p "$P/guides-é" && cp -R "$GUIDES/." "$P/guides-é/"
+# shellcheck disable=SC2086
+out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$P/src/main/java/demo/Fresh.java" | env LC_ALL=C.UTF-8 java $LATIN1 -cp "$WORK/classes" LegacyScan --guides "$P/guides-é" hook 2>&1); got=$?
+if [ "$got" = 2 ] && printf '%s' "$out" | grep -q "guides-é"; then ok "hook: the report is UTF-8 whatever the platform encoding"; else fail "hook: the report is UTF-8 whatever the platform encoding (exit $got)" "$out"; fi
+# shellcheck disable=SC2086
+out=$(env LC_ALL=C.UTF-8 java $LATIN1 -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan "$P" --format github 2>&1)
+if printf '%s' "$out" | grep -q "ünïcode"; then ok "github format is UTF-8 whatever the platform encoding"; else fail "github format is UTF-8 whatever the platform encoding" "$out"; fi
 # A CRLF checkout (core.autocrlf=true, the Git for Windows default) breaks sh on every line; .gitattributes prevents it.
 if crlf=$(git -C "$ROOT" ls-files --eol -- '*.sh' 2>/dev/null) && [ -n "$crlf" ]; then
     if printf '%s\n' "$crlf" | grep -q 'w/crlf'; then fail "shell scripts are checked out with LF line endings" "$crlf"; else ok "shell scripts are checked out with LF line endings"; fi
@@ -382,9 +393,9 @@ printf 'class A { java.util.Date d = new java.util.Date(); }\n' > "$P/A.java"
 expect "--changed: works whatever diff prefixes git is configured with" 0 "java-time" scan scan "$P" --changed
 P="$WORK/names"; mkdir -p "$P"; printf 'x\n' > "$P/x"; ( cd "$P" && git init -q . && $G add -A && $G commit -qm init )
 printf 'class A { java.util.Date d = new java.util.Date(); }\n' > "$P/Café.java"
-expect "--changed: non-ASCII file names are found" 0 "Café.java" env LC_ALL=C.UTF-8 java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan "$P" --changed
+expect "--changed: non-ASCII file names are found" 0 "Café.java" env LC_ALL=C.UTF-8 java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan "$P" --changed --format github
 ( cd "$P" && git add -A )
-expect "--changed: non-ASCII file names are found once staged" 0 "Café.java" env LC_ALL=C.UTF-8 java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan "$P" --changed
+expect "--changed: non-ASCII file names are found once staged" 0 "Café.java" env LC_ALL=C.UTF-8 java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan "$P" --changed --format github
 if [ -n "$WINDOWS" ]; then
     skip "symbolic links (Git Bash copies instead of linking)"
 else

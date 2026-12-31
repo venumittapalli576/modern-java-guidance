@@ -10,6 +10,7 @@ Install and Windows:
 - `npx skills add venumittapalli576/modern-java-guidance` failed with "No valid skills found". The skill's `description` held `: ` unquoted, which strict YAML parsers reject. It is quoted now. CI now installs the skill with `npx skills add`.
 - The Claude Code hook broke on Windows checkouts with `core.autocrlf=true`, the Git for Windows default: the shell script got CRLF line endings, and `bash` sent the agent `$'\r': command not found` with exit 2 after every edit (`sh` exited silently instead, so the hook did nothing). A `.gitattributes` keeps `*.sh` files LF.
 - `tests/run.sh` runs in Git Bash, and a new CI job runs it on `windows-latest` with a CRLF checkout, including the hook with Windows paths in `CLAUDE_PLUGIN_ROOT` and `file_path`, and runs the scanner from PowerShell. Two tests that need symbolic links or a `:` in a file name are skipped there.
+- The hook's report and the `json`, `github` and `sarif` formats are written as UTF-8. They used the platform encoding, so on Windows a non-ASCII character in a path, such as an accented user name in the plugin's directory, reached Claude Code garbled. The default text format still uses the console's encoding.
 
 Scanner fixes:
 
