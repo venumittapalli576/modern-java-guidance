@@ -177,7 +177,19 @@ It scans `.java` files, `pom.xml`, Gradle builds, `application.properties` and `
 Carbon date: 2014. The oldest pattern here (base64-and-hex) has had a standard replacement for 12 years.
 ```
 
-**In CI.** The exit code is 1 when a `removed` finding exists, which you can change with `--fail-on`. To hold pull requests to "no new legacy code" without touching what is already there:
+**As a GitHub Action.** One step runs the scanner from this repository's `action.yml`. It needs a JDK 17 or later, and uses the one on `PATH` or a JDK the GitHub-hosted runner image already has, so `actions/setup-java` is only needed on a runner without one. Findings show as annotations on the pull request, and the step fails when one is at or above `fail-on`:
+
+```yaml
+- uses: actions/checkout@v4
+- uses: venumittapalli576/modern-java-guidance@main   # or pin a commit SHA; there is no release tag yet
+  with:
+    path: .                 # files or directories, separated by spaces
+    fail-on: deprecated     # removed (default), deprecated, hazard, superseded or never
+```
+
+To report only what a pull request adds, check out with `fetch-depth: 0` and add `changed: origin/${{ github.base_ref }}`. To send the findings to code scanning as well, give the job `security-events: write` and add `upload-sarif: true`; the action then runs a second pass in SARIF and uploads it with `github/codeql-action/upload-sarif`. The other inputs match the scanner's options: `format` (github, text, json or sarif), `min`, `java`, `boot`, `only`, `disable`, `sarif-file` and `category`. The outputs are `exit-code` and `sarif-file`. This repository's CI runs the action on Linux, Windows and macOS against the example projects; the code scanning upload is not tested there, because it would create alerts in this repository.
+
+**In CI without the action.** The exit code is 1 when a `removed` finding exists, which you can change with `--fail-on`. To hold pull requests to "no new legacy code" without touching what is already there:
 
 ```yaml
 - uses: actions/checkout@v4

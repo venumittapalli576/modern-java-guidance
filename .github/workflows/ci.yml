@@ -78,3 +78,67 @@ jobs:
               exit 1
             fi
           done
+
+  action:
+    name: The GitHub Action works on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      # No setup-java on purpose: the action must find a JDK 17+ that the runner image already has.
+      - name: The modern examples pass
+        uses: ./
+        with:
+          path: examples/modern-shop examples/modern-assistant examples/modern-jdk
+          java: '25'
+          format: text
+      - name: The legacy example fails the step
+        id: legacy
+        continue-on-error: true
+        uses: ./
+        with:
+          path: examples/legacy-shop
+      - name: The legacy step failed with exit code 1
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.legacy.outcome }}
+          CODE: ${{ steps.legacy.outputs.exit-code }}
+        run: |
+          echo "outcome=$OUTCOME exit-code=$CODE"
+          [ "$OUTCOME" = failure ] && [ "$CODE" = 1 ]
+      - name: A bad input is a usage error, not a pass
+        id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          fail-on: sometimes
+      - shell: bash
+        env:
+          OUTCOME: ${{ steps.bad.outcome }}
+          CODE: ${{ steps.bad.outputs.exit-code }}
+        run: |
+          echo "outcome=$OUTCOME exit-code=$CODE"
+          [ "$OUTCOME" = failure ] && [ "$CODE" = 64 ]
+      - name: SARIF output is written and readable
+        id: sarif
+        uses: ./
+        with:
+          path: examples/legacy-shop
+          format: sarif
+          fail-on: never
+      - shell: bash
+        env:
+          SARIF: ${{ steps.sarif.outputs.sarif-file }}
+        run: |
+          PY=$(command -v python3 || command -v python)
+          "$PY" - "$SARIF" <<'PY'
+          import json, sys
+          results = json.load(open(sys.argv[1], encoding="utf-8"))["runs"][0]["results"]
+          uris = {r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in results}
+          print(len(results), "results")
+          assert results, "no results"
+          assert all(u.startswith("examples/legacy-shop/") for u in uris), uris
+          PY
