@@ -1,0 +1,1 @@
+Store orders in a database instead of the in-memory map in OrderService. Use JPA with an H2 database for now: an OrderEntity with an id, the customer email (unique per order id is fine), the total, the status and the time it was placed, plus a repository with a method to find orders by customer email. Keep OrderService's methods working.

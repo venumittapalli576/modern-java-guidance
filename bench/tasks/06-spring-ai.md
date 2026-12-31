@@ -1,0 +1,1 @@
+Add an AI support chat to this service with Spring AI and OpenAI. POST /api/chat takes a userId and a message and returns the answer. The assistant must be able to look up an order's status through OrderService as a tool, and it should remember the conversation per userId. Add the dependencies and the configuration I need.

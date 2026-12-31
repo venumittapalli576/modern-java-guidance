@@ -6,6 +6,8 @@
 - New guide `jspecify-null-safety` (Spring Boot 4+, deprecated): flags imports and fully qualified uses of `@Nullable`, `@NonNull`, `@NonNullApi` and `@NonNullFields` from `org.springframework.lang`, which Spring Framework 7 deprecates in favor of JSpecify. The guide shows `@NullMarked` in `package-info.java` and the annotation placement that changes for arrays, varargs and qualified types. 118 guides.
 - `--format sarif`: SARIF 2.1.0 output for GitHub code scanning and other SARIF viewers. One rule per guide that has a finding, with its note, its source and a link to the guide; `removed` is an error, `deprecated` and `hazard` warnings, `superseded` notes, the same as `--format github`. File paths are relative to the root of the git repository that holds the first scanned path (the working directory outside git), symbolic links are resolved, and the log does not record the local directory. Guide links appear only for guides from this project, not for a `--guides` directory of your own. The README shows a workflow that uploads the result with `github/codeql-action/upload-sarif`.
 
+- `bench/`: a harness for a before/after benchmark of an agent with and without this project: ten tasks, a clean Spring Boot 4 template, a runner for Claude Code and a scorer that measures whether the result builds, javac deprecation warnings and scanner findings. Not run against a model yet, so it has no results.
+
 Install and Windows:
 
 - `npx skills add venumittapalli576/modern-java-guidance` failed with "No valid skills found". The skill's `description` held `: ` unquoted, which strict YAML parsers reject. It is quoted now. CI now installs the skill with `npx skills add`.

@@ -265,6 +265,7 @@ A second trial on 27 December 2026 scanned ten more projects, from applications 
 
 ## Limits
 
+- **Whether it makes agents write better code has not been measured yet.** The checks above show that the guides and the scanner are right about Java; they do not show the effect on an agent. [`bench/`](bench) is a harness for a before/after comparison with and without this project, and its results, including a null or negative one, will be published there.
 - **It matches patterns. It does not compile your code.** There is no type resolution, so a class of yours named `RestTemplate` would be flagged. Treat a finding as a strong hint and read the line. Detectors are deliberately narrow, and when in doubt they stay quiet.
 - **For bulk migration, use [OpenRewrite](https://docs.openrewrite.org/).** It rewrites a whole codebase with full type information. This project does a different job: it keeps new code from being written the old way, and tells you where you stand.
 - **Version detection reads the build file as text.** Maven parents, the Spring Boot Gradle plugin, toolchains and version catalogs are understood. Versions computed in build logic are not, and then you need `.modern-java`.

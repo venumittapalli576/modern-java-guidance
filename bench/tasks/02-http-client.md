@@ -1,0 +1,1 @@
+Add a client for an exchange-rate API. GET https://api.example.com/rates/{currency} returns JSON like {"currency":"EUR","rate":1.08}. Call it from a new endpoint GET /api/rates/{currency} that returns the rate. Put the base URL in configuration.

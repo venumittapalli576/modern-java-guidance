@@ -1,0 +1,1 @@
+Add an endpoint GET /api/ask/stream?q=... that streams an answer from OpenAI token by token to the browser as server-sent events. Use LangChain4j for the model call, not Spring AI. Add the dependencies and configuration.
