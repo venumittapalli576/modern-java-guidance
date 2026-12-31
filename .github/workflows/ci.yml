@@ -25,6 +25,45 @@ jobs:
       - name: End-to-end tests (includes the guide self-test and the index check)
         run: sh tests/run.sh
 
+  windows:
+    name: Scanner, hook and tests on Windows (Git Bash and PowerShell)
+    runs-on: windows-latest
+    steps:
+      # The Git for Windows default, so the checkout has the line endings Windows users get.
+      - run: git config --global core.autocrlf true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: End-to-end tests in Git Bash, the shell Claude Code uses on Windows
+        shell: bash
+        run: sh tests/run.sh
+      - name: The scanner from PowerShell, with Windows paths
+        shell: pwsh
+        run: |
+          java skills\modern-java-guidance\scripts\LegacyScan.java selftest
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          java skills\modern-java-guidance\scripts\LegacyScan.java scan examples\legacy-assistant
+          if ($LASTEXITCODE -ne 1) { Write-Error "legacy-assistant should have produced removed findings"; exit 1 }
+          java skills\modern-java-guidance\scripts\LegacyScan.java scan examples\modern-shop examples\modern-assistant examples\modern-jdk --java 25
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          exit 0
+
+  skill-install:
+    name: npx skills add installs the skill
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install from this checkout into an empty project, as the README's npx command does
+        run: |
+          mkdir "$RUNNER_TEMP/project" && cd "$RUNNER_TEMP/project" && git init -q
+          npx --yes skills@1.13.1 add "$GITHUB_WORKSPACE" --agent codex claude-code --yes < /dev/null
+          for f in SKILL.md INDEX.md scripts/LegacyScan.java guides/spring-web/rest-client.md; do
+            test -f ".agents/skills/modern-java-guidance/$f" || { echo "missing after install: $f"; exit 1; }
+          done
+          test -e .claude/skills/modern-java-guidance/SKILL.md || { echo "not linked for Claude Code"; exit 1; }
+
   examples-jdk:
     name: JDK examples compile with no deprecation warnings
     runs-on: ubuntu-latest
