@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- GitHub Action: `action.yml` at the repository root runs the scanner in one `uses:` step, with inputs for the paths, `format`, `fail-on`, `min`, `java`, `boot`, `changed`, `only` and `disable`, and an optional `upload-sarif: true` that uploads the findings to GitHub code scanning. It uses a JDK 17+ already on the runner and installs nothing. CI runs it on Linux, Windows and macOS. Not yet in the GitHub Marketplace.
 - New guide `jspecify-null-safety` (Spring Boot 4+, deprecated): flags imports and fully qualified uses of `@Nullable`, `@NonNull`, `@NonNullApi` and `@NonNullFields` from `org.springframework.lang`, which Spring Framework 7 deprecates in favor of JSpecify. The guide shows `@NullMarked` in `package-info.java` and the annotation placement that changes for arrays, varargs and qualified types. 118 guides.
 - `--format sarif`: SARIF 2.1.0 output for GitHub code scanning and other SARIF viewers. One rule per guide that has a finding, with its note, its source and a link to the guide; `removed` is an error, `deprecated` and `hazard` warnings, `superseded` notes, the same as `--format github`. File paths are relative to the root of the git repository that holds the first scanned path (the working directory outside git), symbolic links are resolved, and the log does not record the local directory. Guide links appear only for guides from this project, not for a `--guides` directory of your own. The README shows a workflow that uploads the result with `github/codeql-action/upload-sarif`.
 
