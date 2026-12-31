@@ -8,7 +8,7 @@ note: 'The wrapper class constructors have been deprecated since Java 9 and mark
 source: https://openjdk.org/jeps/390
 modern-since: 2004
 detect:
-  - 'code *.java /\bnew\s+(?:Integer|Long|Double|Float|Short|Byte|Character|Boolean)\s*\(/'
+  - 'code *.java /\bnew\s+(?:Integer|Long|Double|Float|Short|Byte|Character|Boolean)\s*\((?:[^(),]|\((?:[^()]|\([^()]*\))*\))+\)/'
 ---
 
 ## Before
