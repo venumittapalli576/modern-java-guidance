@@ -21,7 +21,7 @@ This repository is three things that fix it:
 
 ## Try it in a minute
 
-You need a JDK 17 or later. Nothing is installed and nothing leaves your machine.
+You need a JDK 17 or later; `java -version` tells you which one is on your `PATH`. Nothing is installed and nothing leaves your machine.
 
 ```sh
 git clone --depth 1 https://github.com/venumittapalli576/modern-java-guidance
@@ -33,6 +33,8 @@ The scanner reads the Java level and Spring Boot version from your `pom.xml` or 
 ```sh
 java .../LegacyScan.java scan . --boot 4.0 --java 25 --min deprecated
 ```
+
+If the first thing you see is a page of compiler errors such as `error: ';' expected` at a line with `record`, the `java` on your `PATH` is older than 17. Run the same command with a newer JDK, for example `$JAVA_HOME/bin/java` or the full path to one.
 
 ## Install it for your agent
 
@@ -76,7 +78,7 @@ Three properties matter here:
 
 - **It only looks at the lines the agent just wrote.** Editing one method in a legacy class does not produce a wall of complaints about the rest of the file, and does not tempt the agent into rewriting code nobody asked it to touch.
 - **It knows the project's versions.** The same `@MockBean` is fine on Boot 3.3, deprecated on 3.4 and removed on 4.0, and the hook says which.
-- **It cannot break your session.** No JDK, bad input or an internal error all end in a silent exit.
+- **It cannot break your session.** No JDK, a JDK older than 17, bad input or an internal error all end in a silent exit.
 
 ## AI application code
 
