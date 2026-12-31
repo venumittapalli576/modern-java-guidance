@@ -1,0 +1,160 @@
+name: Modern Java legacy scan
+description: Find legacy Java, Spring Boot, build and JVM patterns that have a modern replacement, version-aware and with no dependencies.
+author: Venu Mittapalli
+
+branding:
+  icon: search
+  color: green
+
+inputs:
+  path:
+    description: Files or directories to scan, separated by spaces. Relative to the working directory.
+    default: .
+  format:
+    description: How findings are printed in the log. github (annotations on the pull request), text, json or sarif.
+    default: github
+  fail-on:
+    description: Fail the step when a finding at or above this status exists. removed, deprecated, hazard, superseded, or never.
+    default: removed
+  min:
+    description: Lowest status to report. superseded, hazard, deprecated or removed. Empty reports everything.
+    default: ''
+  java:
+    description: Target Java version, such as 21. Empty means detected from the build.
+    default: ''
+  boot:
+    description: Target Spring Boot version, such as 3.5, or none. Empty means detected from the build.
+    default: ''
+  changed:
+    description: Only report lines changed since this git ref, such as origin/main, plus untracked files. Needs actions/checkout with fetch-depth 0. Empty scans everything.
+    default: ''
+  only:
+    description: Comma-separated guide ids to run. Empty runs every guide.
+    default: ''
+  disable:
+    description: Comma-separated guide ids to skip.
+    default: ''
+  upload-sarif:
+    description: Also upload the findings to GitHub code scanning. The job needs permissions security-events write.
+    default: 'false'
+  sarif-file:
+    description: Where to write the SARIF file when format is sarif or upload-sarif is true. Empty means a file in the runner's temp directory.
+    default: ''
+  category:
+    description: Code scanning category for the upload, so these alerts stay apart from other tools' alerts.
+    default: legacy-scan
+
+outputs:
+  sarif-file:
+    description: Path of the SARIF file, when one was written.
+    value: ${{ steps.scan.outputs.sarif-file }}
+  exit-code:
+    description: The scanner's exit code. 0 means nothing at or above fail-on, 1 means findings, 64 a usage error.
+    value: ${{ steps.scan.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run LegacyScan
+      id: scan
+      shell: bash
+      env:
+        # Inputs go through the environment, never straight into the script, so no input can inject shell code.
+        MJG_PATHS: ${{ inputs.path }}
+        MJG_FORMAT: ${{ inputs.format }}
+        MJG_FAIL_ON: ${{ inputs.fail-on }}
+        MJG_MIN: ${{ inputs.min }}
+        MJG_JAVA: ${{ inputs.java }}
+        MJG_BOOT: ${{ inputs.boot }}
+        MJG_CHANGED: ${{ inputs.changed }}
+        MJG_ONLY: ${{ inputs.only }}
+        MJG_DISABLE: ${{ inputs.disable }}
+        MJG_UPLOAD: ${{ inputs.upload-sarif }}
+        MJG_SARIF: ${{ inputs.sarif-file }}
+      run: |
+        set +e   # the runner starts bash with -e; exit codes are handled by hand
+        set -u
+        set -f   # paths are split on spaces below, but never expanded as globs
+
+        # The scanner needs Java 17 or later. Use the java on PATH when it is new enough, else a JDK the
+        # runner image already has. Nothing is installed and JAVA_HOME is left alone for later steps.
+        java_major() {
+          "$1" -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java\.specification\.version = //p' | head -n 1
+        }
+        is_modern() {
+          v=$(java_major "$1") || return 1
+          case "$v" in ''|1.*) return 1 ;; esac
+          [ "${v%%.*}" -ge 17 ] 2>/dev/null
+        }
+        JAVA=""
+        if command -v java >/dev/null 2>&1 && is_modern java; then
+          JAVA=java
+        else
+          for home in "${JAVA_HOME:-}" "${JAVA_HOME_25_X64:-}" "${JAVA_HOME_25_arm64:-}" "${JAVA_HOME_21_X64:-}" \
+                      "${JAVA_HOME_21_arm64:-}" "${JAVA_HOME_17_X64:-}" "${JAVA_HOME_17_arm64:-}"; do
+            [ -n "$home" ] || continue
+            if command -v cygpath >/dev/null 2>&1; then home=$(cygpath -u "$home"); fi
+            for candidate in "$home/bin/java" "$home/bin/java.exe"; do
+              if [ -x "$candidate" ] && is_modern "$candidate"; then JAVA=$candidate; break 2; fi
+            done
+          done
+        fi
+        if [ -z "$JAVA" ]; then
+          echo "::error title=LegacyScan::needs Java 17 or later. Add actions/setup-java with java-version 17 or later before this step."
+          echo "exit-code=70" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        SCANNER="$GITHUB_ACTION_PATH/skills/modern-java-guidance/scripts/LegacyScan.java"
+        args=(scan)
+        for p in $MJG_PATHS; do args+=("$p"); done
+        [ -n "$MJG_MIN" ] && args+=(--min "$MJG_MIN")
+        [ -n "$MJG_JAVA" ] && args+=(--java "$MJG_JAVA")
+        [ -n "$MJG_BOOT" ] && args+=(--boot "$MJG_BOOT")
+        [ -n "$MJG_CHANGED" ] && args+=(--changed "$MJG_CHANGED")
+        [ -n "$MJG_ONLY" ] && args+=(--only "$MJG_ONLY")
+        [ -n "$MJG_DISABLE" ] && args+=(--disable "$MJG_DISABLE")
+
+        sarif=""
+        if [ "$MJG_FORMAT" = sarif ] || [ "$MJG_UPLOAD" = true ]; then
+          sarif=${MJG_SARIF:-${RUNNER_TEMP:-.}/legacy-scan.sarif}
+          echo "sarif-file=$sarif" >> "$GITHUB_OUTPUT"   # as given, so later steps on Windows can open it
+        fi
+        sarif_sh=$sarif
+        if [ -n "$sarif" ] && command -v cygpath >/dev/null 2>&1; then sarif_sh=$(cygpath -u "$sarif"); fi
+
+        # The main run: its output goes to the log (or to the SARIF file) and its exit code decides the step.
+        if [ "$MJG_FORMAT" = sarif ]; then
+          "$JAVA" "$SCANNER" "${args[@]}" --format sarif --fail-on "$MJG_FAIL_ON" > "$sarif_sh"
+          rc=$?
+          echo "Wrote $sarif"
+        else
+          "$JAVA" "$SCANNER" "${args[@]}" --format "$MJG_FORMAT" --fail-on "$MJG_FAIL_ON"
+          rc=$?
+          if [ -n "$sarif" ] && [ "$rc" -le 1 ]; then
+            # A second pass for the upload, which must not fail on findings.
+            "$JAVA" "$SCANNER" "${args[@]}" --format sarif --fail-on never > "$sarif_sh" || rc=$?
+          fi
+        fi
+        echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
+        # Exit 0 here so the upload below still runs. The last step fails the job if it should.
+        exit 0
+
+    - name: Upload to GitHub code scanning
+      if: inputs.upload-sarif == 'true' && steps.scan.outputs.sarif-file != '' && steps.scan.outputs.exit-code <= 1
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif-file }}
+        category: ${{ inputs.category }}
+
+    - name: Report the result
+      shell: bash
+      env:
+        MJG_RC: ${{ steps.scan.outputs.exit-code }}
+      run: |
+        case "$MJG_RC" in
+          0) echo "LegacyScan: nothing at or above fail-on." ;;
+          1) echo "LegacyScan found patterns at or above fail-on. See the findings above."; exit 1 ;;
+          64) echo "LegacyScan: an input is not valid (exit 64). See the message above."; exit 64 ;;
+          *) echo "LegacyScan stopped with exit code $MJG_RC."; exit "${MJG_RC:-70}" ;;
+        esac

@@ -1,0 +1,4 @@
+# Shell scripts must keep LF line endings. With core.autocrlf=true, the Git for Windows default,
+# a checkout would otherwise turn them into CRLF, and sh then fails on every line ("$'\r': command not found").
+# That includes the Claude Code hook, which a plugin install clones with git.
+*.sh text eol=lf
