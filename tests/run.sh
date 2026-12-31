@@ -5,6 +5,8 @@ set -u
 # that the hook reads, because Claude Code sends Windows paths. Elsewhere native() changes nothing.
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WINDOWS=1 ;; *) WINDOWS= ;; esac
 native() { if [ -n "$WINDOWS" ]; then cygpath -ml "$1"; else printf '%s\n' "$1"; fi; }
+# PATH entries are split on ":", so on Windows they need the /c/... form, not C:/...
+posix() { if [ -n "$WINDOWS" ]; then cygpath -u "$1"; else printf '%s\n' "$1"; fi; }
 ROOT="$(native "$(cd "$(dirname "$0")/.." && pwd)")"
 SRC="$ROOT/skills/modern-java-guidance/scripts/LegacyScan.java"
 GUIDES="$ROOT/skills/modern-java-guidance/guides"
@@ -364,7 +366,7 @@ FAKE="$WORK/oldjdk"; mkdir -p "$FAKE"
 printf '#!/bin/sh\necho "LegacyScan.java:69: error: ; expected" >&2\nexit 1\n' > "$FAKE/java"
 printf '#!/bin/sh\nexit 2\n' > "$FAKE/javac"
 chmod +x "$FAKE/java" "$FAKE/javac"
-out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$P/src/main/java/demo/Fresh.java" | PATH="$FAKE:$PATH" XDG_CACHE_HOME="$WORK/cache-old" sh "$ROOT/hooks/post-edit.sh" 2>&1); got=$?
+out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$P/src/main/java/demo/Fresh.java" | PATH="$(posix "$FAKE"):$PATH" XDG_CACHE_HOME="$WORK/cache-old" sh "$ROOT/hooks/post-edit.sh" 2>&1); got=$?
 if [ "$got" = 0 ] && [ -z "$out" ]; then ok "hook script: a JDK older than 17 is silent"; else fail "hook script: a JDK older than 17 is silent (exit $got)" "$out"; fi
 if [ -n "$WINDOWS" ]; then
     # What Claude Code passes on Windows: a backslash plugin root and a backslash file path in the event JSON.
