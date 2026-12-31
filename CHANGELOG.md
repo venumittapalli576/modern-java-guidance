@@ -6,6 +6,13 @@
 - New guide `jspecify-null-safety` (Spring Boot 4+, deprecated): flags imports and fully qualified uses of `@Nullable`, `@NonNull`, `@NonNullApi` and `@NonNullFields` from `org.springframework.lang`, which Spring Framework 7 deprecates in favor of JSpecify. The guide shows `@NullMarked` in `package-info.java` and the annotation placement that changes for arrays, varargs and qualified types. 118 guides.
 - `--format sarif`: SARIF 2.1.0 output for GitHub code scanning and other SARIF viewers. One rule per guide that has a finding, with its note, its source and a link to the guide; `removed` is an error, `deprecated` and `hazard` warnings, `superseded` notes, the same as `--format github`. File paths are relative to the root of the git repository that holds the first scanned path (the working directory outside git), symbolic links are resolved, and the log does not record the local directory. Guide links appear only for guides from this project, not for a `--guides` directory of your own. The README shows a workflow that uploads the result with `github/codeql-action/upload-sarif`.
 
+Install and Windows:
+
+- `npx skills add venumittapalli576/modern-java-guidance` failed with "No valid skills found". The skill's `description` held `: ` unquoted, which strict YAML parsers reject. It is quoted now. CI now installs the skill with `npx skills add`.
+- The Claude Code hook broke on Windows checkouts with `core.autocrlf=true`, the Git for Windows default: the shell script got CRLF line endings, and `bash` sent the agent `$'\r': command not found` with exit 2 after every edit (`sh` exited silently instead, so the hook did nothing). A `.gitattributes` keeps `*.sh` files LF.
+- `tests/run.sh` runs in Git Bash, and a new CI job runs it on `windows-latest` with a CRLF checkout, including the hook with Windows paths in `CLAUDE_PLUGIN_ROOT` and `file_path`, and runs the scanner from PowerShell. Two tests that need symbolic links or a `:` in a file name are skipped there.
+- The hook's report and the `json`, `github` and `sarif` formats are written as UTF-8. They used the platform encoding, so on Windows a non-ASCII character in a path, such as an accented user name in the plugin's directory, reached Claude Code garbled. The default text format still uses the console's encoding.
+
 Scanner fixes:
 
 - `--changed` with a ref git does not know is now an error (exit 64). It used to compare against the index instead and could pass CI with nothing checked.

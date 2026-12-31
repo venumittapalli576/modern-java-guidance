@@ -244,6 +244,9 @@ public final class LegacyScan {
         List<String> positional = parseOptions(args);
         if (positional.isEmpty()) throw new UsageException("missing command");
         String command = positional.remove(0);
+        // Claude Code reads the hook's stderr as UTF-8, and json, github and sarif output is UTF-8 by definition. Left
+        // alone, the JVM writes in the platform encoding, which on Windows is a code page such as Cp1252.
+        if (command.equals("hook") || !format.equals("text")) utf8Output();
         if (command.equals("hook")) return hook();   // never loads anything it does not need, never throws
 
         List<Guide> guides = loadGuides(locateGuides());
@@ -256,6 +259,12 @@ public final class LegacyScan {
             case "index": return index(guides);
             default: throw new UsageException("unknown command '" + command + "'");
         }
+    }
+
+    static void utf8Output() {
+        System.setOut(new PrintStream(new java.io.BufferedOutputStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), 1 << 16),
+                false, StandardCharsets.UTF_8));
+        System.setErr(new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.err), true, StandardCharsets.UTF_8));
     }
 
     static final String USAGE = """

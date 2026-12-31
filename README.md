@@ -264,7 +264,7 @@ The first version of several detectors was wrong on Kafka: it flagged Kafka's ow
 - **It matches patterns. It does not compile your code.** There is no type resolution, so a class of yours named `RestTemplate` would be flagged. Treat a finding as a strong hint and read the line. Detectors are deliberately narrow, and when in doubt they stay quiet.
 - **For bulk migration, use [OpenRewrite](https://docs.openrewrite.org/).** It rewrites a whole codebase with full type information. This project does a different job: it keeps new code from being written the old way, and tells you where you stand.
 - **Version detection reads the build file as text.** Maven parents, the Spring Boot Gradle plugin, toolchains and version catalogs are understood. Versions computed in build logic are not, and then you need `.modern-java`.
-- **Tested on Linux with JDK 21.** CI adds JDK 17 and 25. The hook is a POSIX shell script. On Windows it needs the Git Bash that Claude Code already uses, and nobody has tried it there yet.
+- **Tested on Linux with JDK 21.** CI adds JDK 17 and 25, an `npx skills add` install, and a Windows job that runs the tests and the hook in Git Bash on a CRLF checkout and the scanner from PowerShell. The hook is a POSIX shell script, so on Windows it needs the Git Bash that Claude Code already uses. Nobody has used the Claude Code plugin on a real Windows machine yet.
 - **It will go stale too.** Spring Boot 4.2 and Spring Framework 7.1 are arriving as this is published, and model ids are retired every few months. Guides carry versions and sources so that they can be corrected.
 
 ## Contributing
