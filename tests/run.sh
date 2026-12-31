@@ -1,10 +1,14 @@
 #!/bin/sh
 # End-to-end tests for LegacyScan. Needs a JDK 17+ and git. Run from anywhere: sh tests/run.sh
 set -u
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# On Windows the suite runs in Git Bash. Java there needs native paths (C:/...), and so does the JSON
+# that the hook reads, because Claude Code sends Windows paths. Elsewhere native() changes nothing.
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WINDOWS=1 ;; *) WINDOWS= ;; esac
+native() { if [ -n "$WINDOWS" ]; then cygpath -ml "$1"; else printf '%s\n' "$1"; fi; }
+ROOT="$(native "$(cd "$(dirname "$0")/.." && pwd)")"
 SRC="$ROOT/skills/modern-java-guidance/scripts/LegacyScan.java"
 GUIDES="$ROOT/skills/modern-java-guidance/guides"
-WORK="$(mktemp -d)"
+WORK="$(native "$(mktemp -d)")"
 trap 'rm -rf "$WORK"' EXIT
 unset JAVA_TOOL_OPTIONS MODERN_JAVA_GUIDES MODERN_JAVA_HOOK_LEVEL
 
@@ -12,8 +16,9 @@ unset JAVA_TOOL_OPTIONS MODERN_JAVA_GUIDES MODERN_JAVA_HOOK_LEVEL
 javac --release 17 -Xlint:all -Werror -d "$WORK/classes" "$SRC" || { echo "FAIL: does not compile at --release 17"; exit 1; }
 scan() { java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" "$@"; }
 
-PASS=0; FAIL=0
+PASS=0; FAIL=0; SKIP=0
 ok()   { PASS=$((PASS + 1)); echo "ok    $1"; }
+skip() { SKIP=$((SKIP + 1)); echo "skip  $1"; }
 fail() { FAIL=$((FAIL + 1)); echo "FAIL  $1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/      /'; }
 # expect <name> <expected exit> <grep pattern | - for any | SILENT for no output> <command...>
 expect() {
@@ -396,7 +401,7 @@ expect "--changed: untracked files are scanned whole" 1 "jakarta-ee-namespace" s
 hook() { printf '%s' "$1" | java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" hook; }
 F="$P/src/main/java/demo/Old.java"
 expect "hook: Edit reports only the text it inserted" 2 "1 legacy pattern.*Old.java" hook "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$F\",\"old_string\":\"x\",\"new_string\":\"class Added { Object rest = new RestTemplate(); }\"}}"
-expect "hook: the message names the guide file to read" 2 "guides/spring-web/rest-client.md" hook "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$F\",\"old_string\":\"x\",\"new_string\":\"class Added { Object rest = new RestTemplate(); }\"}}"
+expect "hook: the message names the guide file to read" 2 'guides[/\\]spring-web[/\\]rest-client\.md' hook "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$F\",\"old_string\":\"x\",\"new_string\":\"class Added { Object rest = new RestTemplate(); }\"}}"
 expect "hook: an Edit that adds nothing legacy is silent" 0 SILENT hook "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$F\",\"old_string\":\"x\",\"new_string\":\"public class Old {\"}}"
 expect "hook: MultiEdit fragments are checked" 2 "rest-client" hook "{\"tool_name\":\"MultiEdit\",\"tool_input\":{\"file_path\":\"$F\",\"edits\":[{\"old_string\":\"a\",\"new_string\":\"package demo;\"},{\"old_string\":\"b\",\"new_string\":\"new RestTemplate()\"}]}}"
 expect "hook: Write of a tracked file reports changed lines" 2 "1 legacy pattern" hook "{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$F\",\"content\":\"...\"}}"
@@ -411,6 +416,27 @@ unset MODERN_JAVA_HOOK_LEVEL
 if XDG_CACHE_HOME="$WORK/cache" sh "$ROOT/hooks/post-edit.sh" < /dev/null; then ok "hook script: runs and stays silent on empty input"; else fail "hook script: runs and stays silent on empty input"; fi
 out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$P/src/main/java/demo/Fresh.java" | XDG_CACHE_HOME="$WORK/cache" sh "$ROOT/hooks/post-edit.sh" 2>&1); got=$?
 if [ "$got" = 2 ] && printf '%s' "$out" | grep -q "jakarta-ee-namespace"; then ok "hook script: compiled cache path reports findings"; else fail "hook script: compiled cache path reports findings (exit $got)" "$out"; fi
+if [ -n "$WINDOWS" ]; then
+    # What Claude Code passes on Windows: a backslash plugin root and a backslash file path in the event JSON.
+    WIN_ROOT=$(cygpath -w "$ROOT"); WIN_FILE=$(cygpath -w "$P/src/main/java/demo/Fresh.java" | sed 's/\\/\\\\/g')
+    out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$WIN_FILE" | CLAUDE_PLUGIN_ROOT="$WIN_ROOT" XDG_CACHE_HOME="$WORK/cache-win" sh "$WIN_ROOT/hooks/post-edit.sh" 2>&1); got=$?
+    if [ "$got" = 2 ] && printf '%s' "$out" | grep -q "jakarta-ee-namespace"; then ok "hook script: Windows paths in CLAUDE_PLUGIN_ROOT and file_path"; else fail "hook script: Windows paths in CLAUDE_PLUGIN_ROOT and file_path (exit $got)" "$out"; fi
+fi
+# Claude Code reads the hook's stderr as UTF-8, whatever the platform encoding is (on Windows a code page such as Cp1252).
+P="$WORK/ünïcode"; boot_pom "$P" 4.0.1 25; legacy_java "$P/src/main/java/demo/Fresh.java"
+LATIN1="-Dstdout.encoding=ISO-8859-1 -Dstderr.encoding=ISO-8859-1 -Dsun.stdout.encoding=ISO-8859-1 -Dsun.stderr.encoding=ISO-8859-1"
+# shellcheck disable=SC2086
+mkdir -p "$P/guides-é" && cp -R "$GUIDES/." "$P/guides-é/"
+# shellcheck disable=SC2086
+out=$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$P/src/main/java/demo/Fresh.java" | env LC_ALL=C.UTF-8 java $LATIN1 -cp "$WORK/classes" LegacyScan --guides "$P/guides-é" hook 2>&1); got=$?
+if [ "$got" = 2 ] && printf '%s' "$out" | grep -q "guides-é"; then ok "hook: the report is UTF-8 whatever the platform encoding"; else fail "hook: the report is UTF-8 whatever the platform encoding (exit $got)" "$out"; fi
+# shellcheck disable=SC2086
+out=$(env LC_ALL=C.UTF-8 java $LATIN1 -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan "$P" --format github 2>&1)
+if printf '%s' "$out" | grep -q "ünïcode"; then ok "github format is UTF-8 whatever the platform encoding"; else fail "github format is UTF-8 whatever the platform encoding" "$out"; fi
+# A CRLF checkout (core.autocrlf=true, the Git for Windows default) breaks sh on every line; .gitattributes prevents it.
+if crlf=$(git -C "$ROOT" ls-files --eol -- '*.sh' 2>/dev/null) && [ -n "$crlf" ]; then
+    if printf '%s\n' "$crlf" | grep -q 'w/crlf'; then fail "shell scripts are checked out with LF line endings" "$crlf"; else ok "shell scripts are checked out with LF line endings"; fi
+fi
 
 # ---------------------------------------------------------------- robustness
 G="git -c user.email=t@example.com -c user.name=t"
@@ -425,13 +451,17 @@ printf 'class A { java.util.Date d = new java.util.Date(); }\n' > "$P/A.java"
 expect "--changed: works whatever diff prefixes git is configured with" 0 "java-time" scan scan "$P" --changed
 P="$WORK/names"; mkdir -p "$P"; printf 'x\n' > "$P/x"; ( cd "$P" && git init -q . && $G add -A && $G commit -qm init )
 printf 'class A { java.util.Date d = new java.util.Date(); }\n' > "$P/Café.java"
-expect "--changed: non-ASCII file names are found" 0 "Café.java" env LC_ALL=C.UTF-8 java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan "$P" --changed
+expect "--changed: non-ASCII file names are found" 0 "Café.java" env LC_ALL=C.UTF-8 java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan "$P" --changed --format github
 ( cd "$P" && git add -A )
-expect "--changed: non-ASCII file names are found once staged" 0 "Café.java" env LC_ALL=C.UTF-8 java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan "$P" --changed
-P="$WORK/real"; mkdir -p "$P"; legacy_java "$P/Legacy.java"; ln -s "$P" "$WORK/link"
-expect "a directory given through a symbolic link is scanned" 1 "jakarta-ee-namespace" scan scan "$WORK/link"
-( cd "$P" && git init -q . && $G add -A && $G commit -qm init ); printf 'class B { java.util.Date d = new java.util.Date(); }\n' > "$P/B.java"
-expect "--changed: works through a symbolic link" 0 "java-time" scan scan "$WORK/link" --changed
+expect "--changed: non-ASCII file names are found once staged" 0 "Café.java" env LC_ALL=C.UTF-8 java -cp "$WORK/classes" LegacyScan --guides "$GUIDES" scan "$P" --changed --format github
+if [ -n "$WINDOWS" ]; then
+    skip "symbolic links (Git Bash copies instead of linking)"
+else
+    P="$WORK/real"; mkdir -p "$P"; legacy_java "$P/Legacy.java"; ln -s "$P" "$WORK/link"
+    expect "a directory given through a symbolic link is scanned" 1 "jakarta-ee-namespace" scan scan "$WORK/link"
+    ( cd "$P" && git init -q . && $G add -A && $G commit -qm init ); printf 'class B { java.util.Date d = new java.util.Date(); }\n' > "$P/B.java"
+    expect "--changed: works through a symbolic link" 0 "java-time" scan scan "$WORK/link" --changed
+fi
 P="$WORK/latin1"; mkdir -p "$P"; printf 'class A { /* caf\351 */ java.util.Date d = new java.util.Date(); }\n' > "$P/A.java"
 expect "a file that is not UTF-8 is still scanned" 0 "1 finding in 1 of 1 file" scan scan "$P"
 P="$WORK/jenv"; mkdir -p "$P"; printf '<project/>\n' > "$P/pom.xml"; printf 'openjdk64-17.0.2\n' > "$P/.java-version"; printf 'class A {}\n' > "$P/A.java"
@@ -439,8 +469,12 @@ expect "a jenv .java-version name is read as Java 17, not 64" 0 "Project: Java 1
 P="$WORK/gradle-comment"; mkdir -p "$P"; printf 'class A {}\n' > "$P/A.java"
 printf '// jvmToolchain(8)\n/* sourceCompatibility = 1.8 */\nkotlin { jvmToolchain(21) }\n' > "$P/build.gradle.kts"
 expect "a commented-out Gradle Java version is ignored" 0 "Project: Java 21," scan scan "$P"
-P="$WORK/comma"; mkdir -p "$P/a,b:c"; legacy_java "$P/a,b:c/Legacy.java"
-expect "github format escapes ',' and ':' in the file name" 1 "^::error file=.*a%2Cb%3Ac/Legacy.java,line=" scan scan "$P" --format github
+if [ -n "$WINDOWS" ]; then
+    skip "':' in a file name (Windows does not allow it)"
+else
+    P="$WORK/comma"; mkdir -p "$P/a,b:c"; legacy_java "$P/a,b:c/Legacy.java"
+    expect "github format escapes ',' and ':' in the file name" 1 "^::error file=.*a%2Cb%3Ac/Legacy.java,line=" scan scan "$P" --format github
+fi
 V=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$ROOT/.claude-plugin/plugin.json" | head -1)
 expect "--version matches the plugin version" 0 "^legacy-scan $V\$" scan --version
 
@@ -448,5 +482,5 @@ expect "--version matches the plugin version" 0 "^legacy-scan $V\$" scan --versi
 expect "java LegacyScan.java works with no --guides" 0 "^OK:" java "$SRC" selftest
 
 echo
-echo "$PASS passed, $FAIL failed"
+echo "$PASS passed, $FAIL failed, $SKIP skipped"
 [ "$FAIL" = 0 ]
